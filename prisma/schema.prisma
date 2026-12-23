@@ -1,0 +1,1169 @@
+// Money is always an integer number of paisa and the field name ends in "Paisa".
+// Products and orders are soft-deleted: every query must filter on deletedAt.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── People and access ───────────────────────────────────────────────────────
+
+enum Role {
+  CUSTOMER
+  STAFF
+  MANAGER
+  OWNER
+}
+
+model User {
+  id             String    @id @default(cuid())
+  name           String?
+  /// Sign-in works with either one. Email is optional, but password reset needs it.
+  email          String?   @unique
+  emailVerified  DateTime?
+  /// 03XXXXXXXXX
+  phone          String?   @unique
+  image          String?
+  passwordHash   String?
+  role           Role      @default(CUSTOMER)
+  isActive       Boolean   @default(true)
+  /// Raising this number signs the person out everywhere.
+  sessionVersion Int       @default(0)
+  /// Authenticator app key for staff two-step sign-in, encrypted with AUTH_SECRET.
+  totpSecret     String?
+  /// Set once the first code from the app has been checked.
+  totpEnabledAt  DateTime?
+  /// SHA-256 of the unused recovery codes.
+  totpRecovery   String[]  @default([])
+  lastLoginAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  accounts         Account[]
+  customer         Customer?
+  stockMovements   StockMovement[]
+  orderEvents      OrderStatusHistory[]
+  reviewedPayments Payment[]
+  blogPosts        BlogPost[]
+  notifications    Notification[]
+  activity         ActivityLog[]
+  adminSessions    AdminSession[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+/// A signed-in admin. The cookie holds a random token; only its SHA-256 is stored.
+model AdminSession {
+  id         String   @id @default(cuid())
+  tokenHash  String   @unique
+  userId     String
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  /// The latest the session can last, however active it is.
+  expiresAt  DateTime
+  ip         String?
+  userAgent  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+  @@index([userId])
+}
+
+/// Password resets. `identifier` is "reset:<user id>" and `token` is a hash, never the token itself.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+/// Anyone who buys or books, with or without a login. A database index allows one guest record per
+/// phone. An account never takes over a guest record: typing a phone number does not prove it is yours.
+model Customer {
+  id        String   @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo    Boolean  @default(false)
+  userId    String?  @unique
+  name      String
+  phone     String
+  email     String?
+  notes     String?
+  isBlocked Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user          User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  addresses     Address[]
+  garage        GarageVehicle[]
+  cart          Cart?
+  orders        Order[]
+  wishlist      WishlistItem[]
+  reviews       Review[]
+  bookings      Booking[]
+  quoteRequests QuoteRequest[]
+
+  @@index([phone])
+  @@index([email])
+  @@index([createdAt])
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  label      String?
+  recipient  String
+  phone      String
+  line1      String
+  landmark   String?
+  city       String
+  province   String
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([customerId])
+}
+
+// ─── Vehicles ────────────────────────────────────────────────────────────────
+
+model VehicleMake {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  slug      String         @unique
+  logoUrl   String?
+  sortOrder Int            @default(0)
+  isActive  Boolean        @default(true)
+  models    VehicleModel[]
+}
+
+model VehicleModel {
+  id       String  @id @default(cuid())
+  makeId   String
+  name     String
+  slug     String
+  yearFrom Int
+  /// Empty while the car is still sold.
+  yearTo   Int?
+  isActive Boolean @default(true)
+
+  make               VehicleMake            @relation(fields: [makeId], references: [id], onDelete: Cascade)
+  variants           VehicleVariant[]
+  compatibility      ProductCompatibility[]
+  garage             GarageVehicle[]
+  oilRecommendations OilRecommendation[]
+
+  @@unique([makeId, slug])
+  @@index([slug])
+}
+
+model VehicleVariant {
+  id       String  @id @default(cuid())
+  modelId  String
+  name     String
+  engineCc Int?
+  fuel     String?
+
+  model              VehicleModel           @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  compatibility      ProductCompatibility[]
+  garage             GarageVehicle[]
+  oilRecommendations OilRecommendation[]
+
+  @@unique([modelId, name])
+}
+
+model GarageVehicle {
+  id           String   @id @default(cuid())
+  customerId   String
+  modelId      String
+  variantId    String?
+  year         Int
+  nickname     String?
+  registration String?
+  isPrimary    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  customer Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  model    VehicleModel    @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  variant  VehicleVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([customerId])
+  @@index([modelId])
+}
+
+// ─── Catalogue ───────────────────────────────────────────────────────────────
+
+enum CategoryType {
+  PARTS
+  DECORATION
+}
+
+enum ProductCondition {
+  NEW
+  /// Used or reconditioned.
+  USED
+}
+
+enum ProductStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+model Category {
+  id             String       @id @default(cuid())
+  parentId       String?
+  type           CategoryType
+  name           String
+  slug           String
+  /// Full address below /shop, for example "decoration/lighting/fog-lamps".
+  path           String       @unique
+  description    String?
+  /// Longer text at the bottom of the category page.
+  seoText        String?
+  imageUrl       String?
+  /// Name of a Lucide icon, shown in menus.
+  icon           String?
+  bannerUrl      String?
+  seoTitle       String?
+  seoDescription String?
+  sortOrder      Int          @default(0)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@index([parentId, sortOrder])
+  @@index([slug])
+}
+
+model Brand {
+  id        String    @id @default(cuid())
+  name      String    @unique
+  slug      String    @unique
+  logoUrl   String?
+  isDemo    Boolean   @default(false)
+  createdAt DateTime  @default(now())
+  products  Product[]
+}
+
+model Product {
+  id               String           @id @default(cuid())
+  categoryId       String
+  brandId          String?
+  installServiceId String?
+  name             String
+  slug             String           @unique
+  summary          String?
+  /// Tiptap document.
+  description      Json?
+  videoUrl         String?
+  condition        ProductCondition @default(NEW)
+  status           ProductStatus    @default(DRAFT)
+  /// Fits every car, so no compatibility rows are needed.
+  isUniversal      Boolean          @default(false)
+  isFeatured       Boolean          @default(false)
+  isDemo           Boolean          @default(false)
+  /// Units sold. Orders must keep this up to date: it drives the "Popular" sort.
+  soldCount        Int              @default(0)
+  /// Name, brand, category, part numbers and cars. Filled in by database triggers, never by the app.
+  searchText       String           @default("")
+  seoTitle         String?
+  seoDescription   String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  deletedAt        DateTime?
+
+  category       Category               @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  brand          Brand?                 @relation(fields: [brandId], references: [id], onDelete: SetNull)
+  installService Service?               @relation(fields: [installServiceId], references: [id], onDelete: SetNull)
+  variants       ProductVariant[]
+  images         ProductImage[]
+  specs          ProductSpec[]
+  compatibility  ProductCompatibility[]
+  reviews        Review[]
+  wishlist       WishlistItem[]
+  lookbookItems  LookbookProduct[]
+  related        ProductRelation[]      @relation("RelatedFrom")
+  relatedTo      ProductRelation[]      @relation("RelatedTo")
+
+  @@index([categoryId, status])
+  @@index([brandId])
+  @@index([status, createdAt])
+  @@index([isFeatured])
+  @@index([createdAt])
+  @@index([deletedAt])
+  @@index([searchText(ops: raw("gin_trgm_ops"))], type: Gin)
+}
+
+/// Price and stock live here. Every product has at least one variant.
+model ProductVariant {
+  id             String    @id @default(cuid())
+  productId      String
+  name           String    @default("Standard")
+  sku            String    @unique
+  partNumber     String?
+  /// For example { "colour": "Black" }.
+  options        Json?
+  /// The usual price, as staff enter it.
+  regularPaisa   Int
+  /// A lower price, for ever or between the two dates below.
+  salePaisa      Int?
+  saleStartsAt   DateTime?
+  saleEndsAt     DateTime?
+  /// The price now: the sale price while the sale runs, otherwise the usual price. Kept up to date by
+  /// `refreshSalePrices`, so the shop can filter and sort on it.
+  pricePaisa     Int
+  /// The usual price while a sale runs, shown struck through.
+  compareAtPaisa Int?
+  costPaisa      Int?
+  stock          Int       @default(0)
+  lowStockAt     Int       @default(5)
+  weightGrams    Int?
+  isActive       Boolean   @default(true)
+  sortOrder      Int       @default(0)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  product            Product             @relation(fields: [productId], references: [id], onDelete: Cascade)
+  images             ProductImage[]
+  stockMovements     StockMovement[]
+  cartItems          CartItem[]
+  orderItems         OrderItem[]
+  oilRecommendations OilRecommendation[] @relation("OilProduct")
+  oilFilterFor       OilRecommendation[] @relation("OilFilter")
+
+  @@index([productId, sortOrder])
+  @@index([partNumber])
+  @@index([pricePaisa])
+}
+
+model ProductImage {
+  id           String  @id @default(cuid())
+  productId    String
+  variantId    String?
+  url          String
+  cloudinaryId String?
+  alt          String
+  width        Int
+  height       Int
+  sortOrder    Int     @default(0)
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+
+  @@index([productId, sortOrder])
+}
+
+/// Products picked by staff for "You may also like". When a product has none, the shop picks from its category.
+model ProductRelation {
+  productId String
+  relatedId String
+  sortOrder Int    @default(0)
+
+  product Product @relation("RelatedFrom", fields: [productId], references: [id], onDelete: Cascade)
+  related Product @relation("RelatedTo", fields: [relatedId], references: [id], onDelete: Cascade)
+
+  @@id([productId, relatedId])
+}
+
+model ProductSpec {
+  id        String @id @default(cuid())
+  productId String
+  name      String
+  value     String
+  sortOrder Int    @default(0)
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, name])
+}
+
+model ProductCompatibility {
+  id               String  @id @default(cuid())
+  productId        String
+  modelId          String
+  /// Empty means every variant of the model.
+  vehicleVariantId String?
+  yearFrom         Int
+  yearTo           Int?
+  note             String?
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  model   VehicleModel    @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  variant VehicleVariant? @relation(fields: [vehicleVariantId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@index([modelId, yearFrom, yearTo])
+}
+
+enum StockReason {
+  OPENING
+  PURCHASE
+  SALE
+  RETURN
+  CANCELLATION
+  ADJUSTMENT
+  DAMAGE
+}
+
+/// Append-only. The sum of a variant's changes must equal its stock.
+model StockMovement {
+  id        String      @id @default(cuid())
+  variantId String
+  change    Int
+  reason    StockReason
+  orderId   String?
+  userId    String?
+  note      String?
+  createdAt DateTime    @default(now())
+
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+  order   Order?         @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  user    User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([variantId, createdAt])
+  @@index([orderId])
+}
+
+enum ReviewStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  /// Was approved, taken off the page by staff.
+  HIDDEN
+}
+
+model Review {
+  id          String       @id @default(cuid())
+  productId   String
+  customerId  String
+  orderItemId String?      @unique
+  rating      Int
+  title       String?
+  body        String?
+  status      ReviewStatus @default(PENDING)
+  /// The shop's answer, shown under the review.
+  reply       String?
+  repliedAt   DateTime?
+  createdAt   DateTime     @default(now())
+
+  product   Product       @relation(fields: [productId], references: [id], onDelete: Cascade)
+  customer  Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orderItem OrderItem?    @relation(fields: [orderItemId], references: [id], onDelete: SetNull)
+  images    ReviewImage[]
+  votes     ReviewVote[]
+
+  @@unique([productId, customerId])
+  @@index([status, createdAt])
+}
+
+model ReviewImage {
+  id        String @id @default(cuid())
+  reviewId  String
+  url       String
+  alt       String
+  width     Int
+  height    Int
+  sortOrder Int    @default(0)
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@index([reviewId, sortOrder])
+}
+
+/// One "helpful" vote per browser.
+model ReviewVote {
+  reviewId  String
+  visitorId String
+  createdAt DateTime @default(now())
+
+  review Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, visitorId])
+}
+
+model WishlistItem {
+  customerId String
+  productId  String
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  product  Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([customerId, productId])
+}
+
+// ─── Carts, orders and payments ──────────────────────────────────────────────
+
+/// Saved carts for signed-in customers. Guests keep theirs in the browser.
+model Cart {
+  id         String     @id @default(cuid())
+  customerId String     @unique
+  updatedAt  DateTime   @updatedAt
+  items      CartItem[]
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+}
+
+model CartItem {
+  cartId    String
+  variantId String
+  quantity  Int
+
+  cart    Cart           @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  variant ProductVariant @relation(fields: [variantId], references: [id], onDelete: Cascade)
+
+  @@id([cartId, variantId])
+}
+
+enum OrderStatus {
+  PENDING
+  /// JazzCash, EasyPaisa and bank transfer only.
+  PAYMENT_VERIFIED
+  CONFIRMED
+  PACKED
+  SHIPPED
+  READY_FOR_PICKUP
+  DELIVERED
+  CANCELLED
+  RETURNED
+}
+
+enum PaymentStatus {
+  UNPAID
+  PROOF_SUBMITTED
+  PAID
+  REJECTED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  COD
+  JAZZCASH
+  EASYPAISA
+  BANK_TRANSFER
+}
+
+enum DeliveryMethod {
+  COURIER
+  PICKUP
+}
+
+model Order {
+  id             String         @id @default(cuid())
+  number         String         @unique
+  customerId     String?
+  contactName    String
+  contactPhone   String
+  contactEmail   String?
+  status         OrderStatus    @default(PENDING)
+  paymentMethod  PaymentMethod
+  paymentStatus  PaymentStatus  @default(UNPAID)
+  deliveryMethod DeliveryMethod
+  /// Copy of the address, so later edits never change an old order.
+  address        Json?
+  shippingRateId String?
+  /// Delivery estimate shown when the order was placed.
+  minDays        Int?
+  maxDays        Int?
+  courier        String?
+  trackingNumber String?
+  subtotalPaisa  Int
+  discountPaisa  Int            @default(0)
+  shippingPaisa  Int            @default(0)
+  codFeePaisa    Int            @default(0)
+  totalPaisa     Int
+  couponId       String?
+  couponCode     String?
+  customerNote   String?
+  /// Stops a double tap on "Place order" from creating two orders.
+  idempotencyKey String         @unique
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+  deletedAt      DateTime?
+
+  customer       Customer?            @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  shippingRate   ShippingRate?        @relation(fields: [shippingRateId], references: [id], onDelete: SetNull)
+  coupon         Coupon?              @relation(fields: [couponId], references: [id], onDelete: SetNull)
+  items          OrderItem[]
+  history        OrderStatusHistory[]
+  payments       Payment[]
+  stockMovements StockMovement[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@index([paymentStatus, createdAt])
+  @@index([contactPhone])
+  @@index([createdAt])
+  @@index([deletedAt])
+}
+
+/// Name, SKU and price are copied, so product edits never change an old order.
+model OrderItem {
+  id             String  @id @default(cuid())
+  orderId        String
+  variantId      String?
+  name           String
+  variantName    String?
+  sku            String
+  imageUrl       String?
+  unitPricePaisa Int
+  quantity       Int
+
+  order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  variant ProductVariant? @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  review  Review?
+
+  @@index([orderId])
+  @@index([variantId])
+}
+
+/// Last order number used per year, for SA-2026-000123.
+model OrderCounter {
+  year Int @id
+  last Int
+}
+
+/// Last number used per kind and year, for booking BK-2026-000045 and quote QT-2026-000012 references.
+model ReferenceCounter {
+  kind String
+  year Int
+  last Int
+
+  @@id([kind, year])
+}
+
+model OrderStatusHistory {
+  id        String       @id @default(cuid())
+  orderId   String
+  from      OrderStatus?
+  to        OrderStatus
+  note      String?
+  /// Who did it, as shown to staff: "Customer", "System" or a staff name.
+  actor     String       @default("System")
+  userId    String?
+  createdAt DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+/// One row per attempt. A rejected proof is followed by a new row.
+model Payment {
+  id                String        @id @default(cuid())
+  orderId           String
+  method            PaymentMethod
+  status            PaymentStatus @default(UNPAID)
+  amountPaisa       Int
+  /// Transaction ID typed by the customer. Staff are warned when one is reused.
+  reference         String?
+  /// Private Cloudinary file. Never expose it through a public link.
+  proofCloudinaryId String?
+  submittedAt       DateTime?
+  reviewedById      String?
+  reviewedAt        DateTime?
+  rejectReason      String?
+  createdAt         DateTime      @default(now())
+
+  order      Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  reviewedBy User? @relation(fields: [reviewedById], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([status, createdAt])
+  @@index([reference])
+}
+
+/// Where customers send money. Only the owner can edit these.
+model PaymentAccount {
+  id        String        @id @default(cuid())
+  method    PaymentMethod
+  title     String
+  /// Mobile number or IBAN.
+  number    String
+  bankName  String?
+  isActive  Boolean       @default(true)
+  sortOrder Int           @default(0)
+}
+
+model ShippingZone {
+  id        String         @id @default(cuid())
+  name      String         @unique
+  cities    String[]
+  /// Used for cities no other zone lists.
+  isDefault Boolean        @default(false)
+  isActive  Boolean        @default(true)
+  rates     ShippingRate[]
+}
+
+model ShippingRate {
+  id             String  @id @default(cuid())
+  zoneId         String
+  name           String
+  /// Weight the price covers. Empty means any weight.
+  maxWeightGrams Int?
+  pricePaisa     Int
+  /// Added for each started kg above maxWeightGrams.
+  extraKgPaisa   Int     @default(0)
+  /// Free delivery when the goods, after discounts, cost at least this much.
+  freeAbovePaisa Int?
+  minDays        Int
+  maxDays        Int
+  isActive       Boolean @default(true)
+
+  zone   ShippingZone @relation(fields: [zoneId], references: [id], onDelete: Cascade)
+  orders Order[]
+
+  @@index([zoneId])
+}
+
+enum CouponType {
+  PERCENT
+  FIXED
+  FREE_SHIPPING
+}
+
+model Coupon {
+  id               String     @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo           Boolean    @default(false)
+  code             String     @unique
+  type             CouponType
+  /// Whole percent for PERCENT, paisa for FIXED.
+  value            Int        @default(0)
+  minOrderPaisa    Int?
+  maxDiscountPaisa Int?
+  usageLimit       Int?
+  /// Orders per phone number.
+  perCustomerLimit Int?
+  usedCount        Int        @default(0)
+  startsAt         DateTime?
+  endsAt           DateTime?
+  isActive         Boolean    @default(true)
+  createdAt        DateTime   @default(now())
+  orders           Order[]
+}
+
+// ─── Services, bookings and quotes ───────────────────────────────────────────
+
+model Service {
+  id              String   @id @default(cuid())
+  name            String
+  slug            String   @unique
+  summary         String?
+  body            Json?
+  imageUrl        String?
+  /// Short muted loop played on hover on desktop. Optional.
+  videoUrl        String?
+  fromPricePaisa  Int?
+  durationMinutes Int      @default(60)
+  /// Turning work is quoted and dropped off, not booked into a time slot.
+  bookable        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  packages      ServicePackage[]
+  bookings      Booking[]
+  slotRules     SlotRule[]
+  quoteRequests QuoteRequest[]
+  products      Product[]
+  offerings     ServiceOffering[]
+  addons        ServiceAddon[]
+  gallery       ServiceGalleryItem[]
+}
+
+/// What a service covers: turning job types, the kinds of decoration work.
+model ServiceOffering {
+  id          String  @id @default(cuid())
+  serviceId   String
+  name        String
+  description String?
+  /// Lucide icon name, for example "cog".
+  icon        String?
+  sortOrder   Int     @default(0)
+  isActive    Boolean @default(true)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId, sortOrder])
+}
+
+/// Extras ticked on the booking form, such as an air filter with an oil change.
+model ServiceAddon {
+  id         String  @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo     Boolean @default(false)
+  serviceId  String
+  name       String
+  pricePaisa Int?
+  sortOrder  Int     @default(0)
+  isActive   Boolean @default(true)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId, sortOrder])
+}
+
+/// Before and after pictures of finished work.
+model ServiceGalleryItem {
+  id        String  @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo    Boolean @default(false)
+  serviceId String
+  title     String
+  beforeUrl String
+  afterUrl  String
+  sortOrder Int     @default(0)
+  isActive  Boolean @default(true)
+
+  service Service @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([serviceId, sortOrder])
+}
+
+model ServicePackage {
+  id              String   @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo          Boolean  @default(false)
+  serviceId       String
+  name            String
+  description     String?
+  includes        String[]
+  oilBrands       String[]
+  /// Shown with a glowing border as the most popular choice.
+  isPopular       Boolean  @default(false)
+  pricePaisa      Int?
+  durationMinutes Int?
+  sortOrder       Int      @default(0)
+  isActive        Boolean  @default(true)
+
+  service  Service   @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@index([serviceId])
+}
+
+enum BookingStatus {
+  REQUESTED
+  CONFIRMED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Booking {
+  id             String        @id @default(cuid())
+  reference      String        @unique
+  serviceId      String
+  packageId      String?
+  customerId     String?
+  contactName    String
+  contactPhone   String
+  contactEmail   String?
+  vehicle        String?
+  startsAt       DateTime
+  endsAt         DateTime
+  status         BookingStatus @default(REQUESTED)
+  /// A decoration service, a package's oil choice and similar picks, as shown to the customer.
+  serviceItem    String?
+  oilPreference  String?
+  /// Extras as booked: [{ name, pricePaisa }]. Copied, so later price changes do not alter old bookings.
+  addons         Json?
+  products       String?
+  notes          String?
+  reminderSentAt DateTime?
+  cancelledAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  service  Service         @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  package  ServicePackage? @relation(fields: [packageId], references: [id], onDelete: SetNull)
+  customer Customer?       @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
+  @@index([startsAt, status])
+  @@index([status, createdAt])
+  @@index([customerId])
+}
+
+/// Weekly opening pattern. Times are minutes after midnight, Pakistan time.
+model SlotRule {
+  id          String  @id @default(cuid())
+  /// Empty means the rule covers every service.
+  serviceId   String?
+  /// 0 is Sunday.
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+  slotMinutes Int     @default(60)
+  capacity    Int     @default(1)
+  isActive    Boolean @default(true)
+
+  service Service? @relation(fields: [serviceId], references: [id], onDelete: Cascade)
+
+  @@index([weekday])
+}
+
+model BlockedDate {
+  id     String   @id @default(cuid())
+  date   DateTime @unique @db.Date
+  reason String?
+}
+
+enum QuoteStatus {
+  NEW
+  IN_REVIEW
+  QUOTED
+  ACCEPTED
+  DECLINED
+  CLOSED
+}
+
+/// "Make or find this part for me", mostly for turning work and rare parts.
+model QuoteRequest {
+  id            String      @id @default(cuid())
+  reference     String      @unique
+  serviceId     String?
+  customerId    String?
+  contactName   String
+  contactPhone  String
+  contactEmail  String?
+  vehicle       String?
+  description   String
+  measurements  String?
+  preferredDate DateTime?   @db.Date
+  status        QuoteStatus @default(NEW)
+  quotedPaisa   Int?
+  staffNote     String?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  service  Service?     @relation(fields: [serviceId], references: [id], onDelete: SetNull)
+  customer Customer?    @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  images   QuoteImage[]
+
+  @@index([status, createdAt])
+}
+
+model QuoteImage {
+  id             String @id @default(cuid())
+  quoteRequestId String
+  cloudinaryId   String
+  sortOrder      Int    @default(0)
+
+  quoteRequest QuoteRequest @relation(fields: [quoteRequestId], references: [id], onDelete: Cascade)
+
+  @@index([quoteRequestId])
+}
+
+model OilRecommendation {
+  id               String  @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo           Boolean @default(false)
+  modelId          String
+  vehicleVariantId String?
+  yearFrom         Int
+  yearTo           Int?
+  viscosity        String
+  capacityMl       Int
+  changeIntervalKm Int?
+  /// The oil to sell. Bottles needed = capacity / bottle size, rounded up.
+  productVariantId String?
+  filterVariantId  String?
+  note             String?
+
+  model          VehicleModel    @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  vehicleVariant VehicleVariant? @relation(fields: [vehicleVariantId], references: [id], onDelete: Cascade)
+  productVariant ProductVariant? @relation("OilProduct", fields: [productVariantId], references: [id], onDelete: SetNull)
+  filterVariant  ProductVariant? @relation("OilFilter", fields: [filterVariantId], references: [id], onDelete: SetNull)
+
+  @@index([modelId, yearFrom])
+}
+
+// ─── Content ─────────────────────────────────────────────────────────────────
+
+/// Editable pieces of pages: hero, banners, policies, announcement text.
+model ContentBlock {
+  id          String    @id @default(cuid())
+  key         String    @unique
+  type        String
+  title       String?
+  data        Json
+  startsAt    DateTime?
+  endsAt      DateTime?
+  sortOrder   Int       @default(0)
+  isPublished Boolean   @default(false)
+  updatedAt   DateTime  @updatedAt
+
+  @@index([type, isPublished, sortOrder])
+}
+
+enum PublishStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+model BlogPost {
+  id             String        @id @default(cuid())
+  authorId       String?
+  title          String
+  slug           String        @unique
+  excerpt        String?
+  body           Json
+  coverUrl       String?
+  status         PublishStatus @default(DRAFT)
+  publishedAt    DateTime?
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  author User? @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([status, publishedAt])
+}
+
+model Faq {
+  id          String  @id @default(cuid())
+  topic       String
+  question    String
+  answer      String
+  sortOrder   Int     @default(0)
+  isPublished Boolean @default(true)
+
+  @@index([topic, sortOrder])
+}
+
+model LookbookItem {
+  id          String        @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo      Boolean       @default(false)
+  title       String
+  slug        String        @unique
+  description String?
+  vehicle     String?
+  beforeUrl   String?
+  coverUrl    String
+  mediaUrls   String[]
+  status      PublishStatus @default(DRAFT)
+  sortOrder   Int           @default(0)
+  createdAt   DateTime      @default(now())
+
+  products LookbookProduct[]
+
+  @@index([status, sortOrder])
+}
+
+/// "Shop this look".
+model LookbookProduct {
+  lookbookItemId String
+  productId      String
+
+  lookbookItem LookbookItem @relation(fields: [lookbookItemId], references: [id], onDelete: Cascade)
+  product      Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([lookbookItemId, productId])
+}
+
+model Testimonial {
+  id          String   @id @default(cuid())
+  name        String
+  city        String?
+  vehicle     String?
+  quote       String
+  rating      Int?
+  isPublished Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(cuid())
+  email          String    @unique
+  createdAt      DateTime  @default(now())
+  unsubscribedAt DateTime?
+}
+
+// ─── System ──────────────────────────────────────────────────────────────────
+
+model Setting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+/// Alerts in the admin. No userId means every staff member sees it.
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String?
+  type      String
+  title     String
+  body      String?
+  href      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+}
+
+model ActivityLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String?
+  before    Json?
+  after     Json?
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}
+
+model RateLimit {
+  key         String
+  windowStart DateTime
+  count       Int      @default(1)
+  expiresAt   DateTime
+
+  @@id([key, windowStart])
+  @@index([expiresAt])
+}

@@ -1,0 +1,84 @@
+/* Exposes the tokens as Tailwind utilities: bg-surface, text-muted, shadow-glow-md, ease-out-expo... */
+@custom-variant dark (&:where(html:not(.light), html:not(.light) *));
+
+@theme inline {
+  --color-void: var(--void);
+  --color-carbon: var(--carbon);
+  --color-graphite: var(--graphite);
+  --color-neon: var(--neon);
+  --color-neon-light: var(--neon-light);
+  --color-neon-deep: var(--neon-deep);
+  --color-signal: var(--signal);
+  --color-signal-fill: var(--signal-fill);
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-raised: var(--surface-raised);
+  --color-hover: var(--surface-hover);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-control: var(--control-line);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger-ink: var(--danger-ink);
+  --color-warn-ink: var(--warn-ink);
+
+  --radius-card: 12px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  --shadow-card: var(--elevation-card);
+  --shadow-overlay: var(--elevation-overlay);
+  --shadow-glow-sm: var(--glow-sm);
+  --shadow-glow-md: var(--glow-md);
+  --shadow-glow-lg: var(--glow-lg);
+
+  --spacing-gutter: var(--space-gutter);
+  --spacing-section: var(--space-section);
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  --default-transition-duration: 150ms;
+  --default-transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --font-display: var(--font-saira), 'Arial Black', sans-serif;
+  --font-body: var(--font-inter), system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+}
+
+@utility duration-fast {
+  transition-duration: var(--duration-fast);
+}
+@utility duration-base {
+  transition-duration: var(--duration-base);
+}
+@utility duration-slow {
+  transition-duration: var(--duration-slow);
+}
+@utility duration-slower {
+  transition-duration: var(--duration-slower);
+}
+
+@utility z-header {
+  z-index: var(--z-header);
+}
+@utility z-float {
+  z-index: var(--z-float);
+}
+@utility z-overlay {
+  z-index: var(--z-overlay);
+}
+@utility z-popover {
+  z-index: var(--z-popover);
+}
+@utility z-tooltip {
+  z-index: var(--z-tooltip);
+}
+
+@utility container-page {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+  padding-inline: var(--space-gutter);
+}

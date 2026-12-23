@@ -1,0 +1,45 @@
+@import 'tailwindcss';
+@import './tokens.css';
+@import './theme.css';
+@import './typography.css';
+@import './textures.css';
+@import './motion.css';
+
+@layer base {
+  * {
+    border-color: var(--line);
+  }
+
+  html {
+    background: var(--bg);
+    color: var(--fg);
+    -webkit-text-size-adjust: 100%;
+    scrollbar-color: var(--line-strong) var(--bg);
+  }
+
+  body {
+    font-family: var(--font-body);
+    min-height: 100dvh;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: var(--neon);
+    color: var(--void);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 3px;
+  }
+
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  label[for] {
+    cursor: pointer;
+  }
+}
+
+html[data-topbar='hidden'] .top-bar {
+  display: none;
+}

@@ -1,0 +1,38 @@
+import { NextResponse } from 'next/server';
+import { can } from '@/lib/admin-roles';
+import { getAdmin } from '@/server/admin/session';
+import { storePublicImage } from '@/server/private-files';
+
+const MAX_BYTES = 5 * 1024 * 1024;
+const FOLDERS = new Set(['products', 'categories', 'brands']);
+
+/** Pictures for the catalogue, sent one at a time by the admin forms. The browser shrinks them first. */
+export async function POST(request: Request) {
+  const admin = await getAdmin();
+  if (!admin || !can(admin.role, 'catalogue'))
+    return NextResponse.json({ ok: false, message: 'Please sign in again.' }, { status: 401 });
+  const form = await request.formData().catch(() => null);
+  const file = form?.get('file');
+  const folder = String(form?.get('folder') ?? 'products');
+  const width = Number(form?.get('width'));
+  const height = Number(form?.get('height'));
+  if (!(file instanceof File) || !FOLDERS.has(folder) || !(width > 0 && height > 0))
+    return NextResponse.json({ ok: false, message: 'Choose a picture to upload.' }, { status: 400 });
+  if (file.size > MAX_BYTES)
+    return NextResponse.json({ ok: false, message: 'That picture is over 5 MB.' }, { status: 413 });
+  try {
+    const image = await storePublicImage(folder, Buffer.from(await file.arrayBuffer()), {
+      width: Math.round(width),
+      height: Math.round(height),
+    });
+    return NextResponse.json({ ok: true, ...image });
+  } catch (error) {
+    const message =
+      error instanceof Error && error.message === 'Unsupported file type'
+        ? 'Use a JPG, PNG or WebP picture.'
+        : 'The picture could not be saved. Try again.';
+    if (!(error instanceof Error && error.message === 'Unsupported file type'))
+      console.error('Admin upload failed', error);
+    return NextResponse.json({ ok: false, message }, { status: 400 });
+  }
+}

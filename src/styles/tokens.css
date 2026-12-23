@@ -1,0 +1,113 @@
+/* Raw design tokens. Brand values are explained in CLAUDE.md. */
+:root {
+  --void: #050607;
+  --carbon: #0e1012;
+  --graphite: #1a1d21;
+  --neon: #90f20d;
+  --neon-light: #c4ff24;
+  --neon-deep: #4bdf01;
+  --neon-ink: #2f7d0a;
+  --signal: #ee0708;
+  /* Slightly deeper, so white text on it passes contrast. */
+  --signal-fill: #db0607;
+  --chrome-light: #ffffff;
+  --chrome-mid: #c2c3c9;
+  --chrome-end: #dfdfe2;
+
+  --gradient-neon: linear-gradient(180deg, var(--neon-light), var(--neon) 50%, var(--neon-deep));
+
+  --radius-card: 12px;
+  --radius-control: 12px;
+  --radius-pill: 999px;
+
+  /* 8px spacing grid. Half steps (4px) exist only for icon gaps. */
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --space-6: 48px;
+  --space-8: 64px;
+  --space-12: 96px;
+  --space-16: 128px;
+  --space-gutter: clamp(16px, 4vw, 48px);
+  --space-section: clamp(64px, 10vw, 128px);
+
+  --z-base: 0;
+  --z-raised: 10;
+  --z-sticky: 30;
+  --z-header: 40;
+  --z-float: 45;
+  --z-overlay: 50;
+  --z-popover: 60;
+  --z-toast: 70;
+  --z-tooltip: 80;
+
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --duration-fast: 150ms;
+  --duration-base: 250ms;
+  --duration-slow: 400ms;
+  --duration-slower: 700ms;
+
+  --header-height: 80px;
+  --mobile-header-height: 64px;
+  --mobile-nav-height: 64px;
+}
+
+/* Dark is the default. `.surface-dark` keeps the header and footer dark in the light theme. */
+:root,
+.dark,
+.surface-dark {
+  color-scheme: dark;
+  --bg: var(--void);
+  --surface: var(--carbon);
+  --surface-raised: var(--graphite);
+  --surface-hover: #23272c;
+  --line: rgb(255 255 255 / 0.1);
+  --line-strong: rgb(255 255 255 / 0.2);
+  --control-line: #6b747d;
+  --fg: #f2f4f5;
+  --fg-muted: #9ba3ab;
+  --accent-ink: var(--neon);
+  --danger-ink: #ff5a5a;
+  /* "Check fitment": a caution, not an error. */
+  --warn-ink: #ffb020;
+  --focus: var(--neon);
+  --gradient-chrome: linear-gradient(180deg, var(--chrome-light), var(--chrome-mid) 60%, var(--chrome-end));
+  --texture-ink: 255 255 255;
+  --elevation-card: 0 1px 0 rgb(255 255 255 / 0.04) inset, 0 16px 32px -16px rgb(0 0 0 / 0.8);
+  --elevation-overlay: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 32px 64px -16px rgb(0 0 0 / 0.9);
+  --glow-sm: 0 0 12px rgb(144 242 13 / 0.25);
+  --glow-md: 0 0 24px rgb(144 242 13 / 0.35);
+  --glow-lg: 0 0 24px rgb(144 242 13 / 0.35), 0 0 72px rgb(144 242 13 / 0.3);
+}
+
+.light {
+  color-scheme: light;
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --surface-raised: #ffffff;
+  --surface-hover: #eceef0;
+  --line: rgb(5 6 7 / 0.12);
+  --line-strong: rgb(5 6 7 / 0.24);
+  --control-line: #7a828a;
+  --fg: #0e1012;
+  --fg-muted: #59616a;
+  --accent-ink: var(--neon-ink);
+  --danger-ink: #c40607;
+  --warn-ink: #8a5300;
+  --focus: var(--neon-ink);
+  /* The chrome gradient vanishes on white, so light headings use a dark steel version. */
+  --gradient-chrome: linear-gradient(180deg, #3a4047, #0e1012 60%, #2a2f35);
+  --texture-ink: 5 6 7;
+  --elevation-card: 0 1px 2px rgb(5 6 7 / 0.06), 0 12px 24px -16px rgb(5 6 7 / 0.2);
+  --elevation-overlay: 0 32px 64px -16px rgb(5 6 7 / 0.3);
+  --glow-sm: 0 0 8px rgb(75 223 1 / 0.3);
+  --glow-md: 0 0 16px rgb(75 223 1 / 0.4);
+  --glow-lg: 0 0 20px rgb(75 223 1 / 0.4), 0 0 48px rgb(75 223 1 / 0.3);
+}
+
+.surface-dark {
+  background-color: var(--bg);
+  color: var(--fg);
+}
