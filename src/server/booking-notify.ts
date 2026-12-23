@@ -134,6 +134,12 @@ export async function notifyStaffOfBooking(id: string, event: Exclude<BookingEve
  * their time are marked as reminded when saved: the confirmation is still fresh. Each reminder is claimed
  * before it is sent, so two runs at once never send it twice.
  */
+/**
+ * How far ahead reminders go out. The job may run only once a day (9 am in Pakistan on Vercel's free plan),
+ * so the window reaches past closing time tomorrow: every booking is reminded the day before.
+ */
+const REMINDER_HOURS = 34;
+
 export async function sendDueReminders(now = new Date()): Promise<{ sent: number; due: number }> {
   const hour = 60 * 60 * 1000;
   const due = await db().booking.findMany({
@@ -141,7 +147,7 @@ export async function sendDueReminders(now = new Date()): Promise<{ sent: number
       status: { in: HOLDING.filter((status) => status !== 'IN_PROGRESS') },
       reminderSentAt: null,
       contactEmail: { not: null },
-      startsAt: { gt: now, lte: new Date(now.getTime() + 24 * hour) },
+      startsAt: { gt: now, lte: new Date(now.getTime() + REMINDER_HOURS * hour) },
     },
     select: { id: true },
     take: 200,

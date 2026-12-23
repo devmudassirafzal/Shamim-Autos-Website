@@ -128,10 +128,10 @@ External services are limited to **Vercel, Neon, Cloudinary and Resend**. Rate l
 - Guests open orders with a signed key (`src/server/signed-keys.ts`). Order numbers can be guessed, so a number alone never shows personal details.
 - A new payment gateway is a new `PaymentProvider` in `src/server/payments`.
 - Free times come from the pure functions in `src/lib/slots.ts` (working hours, capacity, blocked dates, notice). Bookings are saved only inside `withSlot` from `src/server/bookings.ts`, which re-checks the slot while holding a lock, so a place is never given twice. References come from `nextReference` (`BK-2026-000001`, `QT-…`).
-- Guests open a booking with a signed `booking` key; the customer who made it can open it while signed in. A booking moved or made less than a day ahead is marked as reminded, so the hourly reminder job skips it.
+- Guests open a booking with a signed `booking` key; the customer who made it can open it while signed in. A booking moved or made less than a day ahead is marked as reminded, so the daily reminder job skips it.
 - Admin pages call `requireAdmin(area, path)` and admin actions wrap their body in `withAdmin(area, admin => …)`, both from `src/server/admin/session.ts`. Areas and roles are one table in `src/lib/admin-roles.ts`. Admin sessions are separate from customer sign-in.
 - Every create, update and delete in the admin calls `logActivity` (`src/server/admin/activity.ts`) inside the same transaction; for updates pass `before` and `after` and only the changed fields are kept. Staff alerts go through `notifyStaff`.
-- Variants keep `regularPaisa`, `salePaisa` and the sale dates as staff enter them. `pricePaisa` and `compareAtPaisa` are derived by `refreshSalePrices` (`src/server/admin/prices.ts`) on save and from the hourly job; never write them directly.
+- Variants keep `regularPaisa`, `salePaisa` and the sale dates as staff enter them. `pricePaisa` and `compareAtPaisa` are derived by `refreshSalePrices` (`src/server/admin/prices.ts`) on save and from the scheduled job; never write them directly.
 - Catalogue pictures upload through `/admin/upload` (Cloudinary, or `LOCAL_FILES_DIR` in development). Staff-written descriptions pass `cleanRichText` before they are saved.
 - Seed records that are only samples carry `isDemo`, so "Remove demo data" can delete them. New sample data must set it too.
 - Booking, Oil Finder and package buttons share what was picked through `chooseAndBook` in `src/stores/booking.ts`.
