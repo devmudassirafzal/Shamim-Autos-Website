@@ -27,6 +27,8 @@ export type CheckoutViewProps = {
   accounts: AccountInfo[];
   addresses: SavedAddress[];
   account: { name: string; phone: string; email: string } | null;
+  /** The shop's address for store pickup, from Settings. */
+  pickupAddress: string | null;
 };
 
 /** Waits for the cart, which only the browser knows, then shows the form with live prices. */

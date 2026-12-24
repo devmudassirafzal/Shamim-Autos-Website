@@ -5,6 +5,7 @@ import { Logo } from '@/components/brand/Logo';
 import { NewsletterForm } from '@/components/forms/NewsletterForm';
 import { FOOTER_COLUMNS } from '@/config/navigation';
 import { site, whatsappLink } from '@/config/site';
+import { getStoreInfo } from '@/server/store-info';
 import { ThemeToggle } from './ThemeToggle';
 
 const PAYMENTS = [
@@ -18,7 +19,8 @@ const contactRow = 'type-small flex min-h-10 items-center gap-3 text-muted';
 const contactLink = `${contactRow} transition-colors hover:text-neon`;
 const icon = 'size-4 shrink-0 text-neon';
 
-export function Footer() {
+export async function Footer() {
+  const store = await getStoreInfo();
   return (
     <footer className="surface-dark relative overflow-hidden border-t border-line">
       <div className="absolute inset-0 texture-grid" aria-hidden />
@@ -27,9 +29,9 @@ export function Footer() {
           <div className="grid content-start gap-6">
             <Logo className="w-56" sizes="224px" lazy />
             <p className="max-w-sm text-muted type-body">{site.promise}</p>
-            {site.social.length > 0 && (
+            {store.social.length > 0 && (
               <ul className="-ml-3 flex">
-                {site.social.map(({ name, label, href }) => (
+                {store.social.map(({ name, label, href }) => (
                   <li key={name}>
                     <a
                       href={href}
@@ -53,15 +55,26 @@ export function Footer() {
             <a href={whatsappLink()} target="_blank" rel="noopener noreferrer" className={contactLink}>
               <BrandIcon name="whatsapp" className={icon} /> WhatsApp {site.phone.display}
             </a>
-            {site.email && (
-              <a href={`mailto:${site.email}`} className={contactLink}>
-                <Mail className={icon} aria-hidden /> {site.email}
+            {store.phones.map((phone) => (
+              <a key={phone.href} href={phone.href} className={contactLink}>
+                <Phone className={icon} aria-hidden /> {phone.display}
+              </a>
+            ))}
+            {store.email && (
+              <a href={`mailto:${store.email}`} className={contactLink}>
+                <Mail className={icon} aria-hidden /> {store.email}
               </a>
             )}
-            {site.address ? (
-              <p className={contactRow}>
-                <MapPin className={icon} aria-hidden /> {site.address}
-              </p>
+            {store.address ? (
+              store.mapUrl ? (
+                <a href={store.mapUrl} target="_blank" rel="noopener noreferrer" className={contactLink}>
+                  <MapPin className={icon} aria-hidden /> {store.address}
+                </a>
+              ) : (
+                <p className={contactRow}>
+                  <MapPin className={icon} aria-hidden /> {store.address}
+                </p>
+              )
             ) : (
               <a
                 href={whatsappLink('Hi Shamim Autos, please send me your shop location and opening hours.')}
@@ -72,9 +85,14 @@ export function Footer() {
                 <MapPin className={icon} aria-hidden /> Get our location and opening hours
               </a>
             )}
-            {site.openingHours && (
-              <p className={contactRow}>
-                <Clock className={icon} aria-hidden /> {site.openingHours}
+            {store.openingHours.length > 0 && (
+              <p className={`${contactRow} items-start py-2`}>
+                <Clock className={`${icon} mt-0.5`} aria-hidden />
+                <span className="grid gap-1">
+                  {store.openingHours.map((line) => (
+                    <span key={line}>{line}</span>
+                  ))}
+                </span>
               </p>
             )}
           </address>

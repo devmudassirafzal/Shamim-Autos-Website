@@ -92,24 +92,28 @@ The first migration also adds checks Prisma cannot express: stock and prices nev
 | `/admin/login` | Staff sign-in, separate from customers, with an optional two-step code |
 | `/admin` | Dashboard |
 | `/admin/search` | Search from the top bar |
-| `/admin/orders`, `/admin/orders/[id]` | Orders, printable invoice and packing slip (the order page is Phase 6) |
+| `/admin/orders`, `/admin/orders/[id]` | Orders with status tabs and filters; the order page with payment check, status changes, tracking, notes, refunds. `/admin/orders-file/[id]` gives the A4 invoice and packing slip |
 | `/admin/payments` | Payment proofs waiting for review |
 | `/admin/products`, `/new`, `/[id]` | Products, images, variants, fitment |
 | `/admin/products/import` | Import and export (CSV or Excel) |
 | `/admin/categories`, `/admin/brands`, `/admin/vehicles` | Catalogue structure |
 | `/admin/inventory`, `/admin/inventory/history` | Stock, low stock and movements |
-| `/admin/services`, `/admin/bookings` | Services |
-| `/admin/customers`, `/admin/customers/[id]` | Customers |
-| `/admin/coupons`, `/admin/reviews`, `/admin/messages` | Coupons, review approval, contact inbox |
-| `/admin/content`, `/admin/blog`, `/admin/lookbook`, `/admin/faqs` | Content |
-| `/admin/quotes` | Quote requests |
-| `/admin/reports` | Sales, top products, stock value |
-| `/admin/settings` | Store, shipping, payment accounts, staff |
+| `/admin/bookings`, `/new`, `/[id]`, `/settings` | Booking calendar and list, walk-ins, working hours, slots and closed days |
+| `/admin/quotes`, `/admin/quotes/[id]` | Quote requests: photos, reply, convert to a booking or a custom order |
+| `/admin/customers`, `/admin/customers/[id]` | Customers, tags, notes; `/admin/customers-file` exports them |
+| `/admin/coupons`, `/new`, `/[id]` | Coupons |
+| `/admin/shipping`, `/admin/payment-settings` | Delivery zones and rates; payment methods and accounts |
+| `/admin/reviews` | Review approval |
+| `/admin/content/…` | Home, services, lookbook, about, FAQs, policies and blog |
+| `/admin/reports` | Sales, categories, payment methods, top products, profit, bookings; `/admin/reports-file` gives CSVs |
+| `/admin/staff` | Staff accounts and roles (owner) |
+| `/admin/settings` | Store details, SEO, analytics, maintenance, alerts, WhatsApp messages (owner) |
+| `/admin/account` | The signed-in person's password |
 | `/admin/security` | The signed-in person's two-step codes |
 | `/admin/activity` | Activity log (owner) |
 | `/admin/demo-data` | Remove demo data (owner) |
 
-Roles: Owner has everything. Manager has the catalogue, orders, bookings, customers and content. Staff have orders and bookings only. `src/lib/admin-roles.ts` holds the table; every admin page and action checks it on the server.
+Roles: Owner has everything. Manager has the catalogue, orders, bookings, customers, content, selling and reports. Staff have orders and bookings only. `src/lib/admin-roles.ts` holds the table; every admin page and action checks it on the server.
 
 ### API
 

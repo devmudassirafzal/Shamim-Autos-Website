@@ -4,6 +4,7 @@ import { site } from '@/config/site';
 import { formatBookingTime } from '@/lib/booking-text';
 import { formatPaisa } from '@/lib/money';
 import { bookingLink, HOLDING, staffEmails } from './bookings';
+import { emailsAlert } from './staff-alerts';
 import { notifyStaff } from './admin/notifications';
 import { db } from './db';
 import { sendEmail } from './email';
@@ -90,7 +91,7 @@ export async function notifyStaffOfBooking(id: string, event: Exclude<BookingEve
       body: `${booking.service.name}, ${formatBookingTime(booking.startsAt)}`,
       href: `/admin/bookings?q=${booking.reference}`,
     });
-    if (!to.length) return;
+    if (!to.length || !(await emailsAlert('booking'))) return;
     const lines: [string, string][] = [
       ['Booking', booking.reference],
       ['Service', booking.service.name],

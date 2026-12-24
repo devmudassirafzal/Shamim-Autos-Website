@@ -14,3 +14,8 @@ export const StatusDonut = dynamic(() => import('./DashboardCharts').then((modul
   ssr: false,
   loading: () => <Skeleton className="mx-auto size-40 rounded-pill" />,
 });
+
+export const ReportChart = dynamic(() => import('./ReportChart').then((module) => module.ReportChart), {
+  ssr: false,
+  loading: () => <Skeleton className="h-72 w-full" />,
+});

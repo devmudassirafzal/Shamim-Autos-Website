@@ -50,9 +50,14 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
 
 type TextStyle = { size?: number; font?: PDFFont; color?: typeof INK; right?: boolean };
 
-export async function invoicePdf(order: OrderView): Promise<Uint8Array> {
+/** The invoice for the customer, or a packing slip for the shelf: no prices, a box to tick per line. */
+export async function invoicePdf(
+  order: OrderView,
+  kind: 'invoice' | 'slip' = 'invoice',
+): Promise<Uint8Array> {
+  const slip = kind === 'slip';
   const pdf = await PDFDocument.create();
-  pdf.setTitle(`Invoice ${order.number}`);
+  pdf.setTitle(`${slip ? 'Packing slip' : 'Invoice'} ${order.number}`);
   pdf.setAuthor(site.name);
   const [regular, bold, logoFile] = await Promise.all([
     pdf.embedFont(StandardFonts.Helvetica),
@@ -83,7 +88,7 @@ export async function invoicePdf(order: OrderView): Promise<Uint8Array> {
   const logoHeight = (logoWidth * logo.height) / logo.width;
   page.drawImage(logo, { x: MARGIN, y: A4[1] - 48 - logoHeight / 2, width: logoWidth, height: logoHeight });
   y = A4[1] - 48;
-  write('INVOICE', RIGHT, { size: 20, font: bold, color: rgb(1, 1, 1), right: true });
+  write(slip ? 'PACKING SLIP' : 'INVOICE', RIGHT, { size: 20, font: bold, color: rgb(1, 1, 1), right: true });
   y -= 18;
   write(site.phone.display, RIGHT, { color: rgb(0.76, 0.77, 0.79), right: true });
 
@@ -128,8 +133,11 @@ export async function invoicePdf(order: OrderView): Promise<Uint8Array> {
     const style = { size: 9, font: bold };
     write('Item', MARGIN, style);
     write('Qty', QTY, { ...style, right: true });
-    write('Price', PRICE, { ...style, right: true });
-    write('Amount', RIGHT, { ...style, right: true });
+    if (slip) write('Packed', RIGHT, { ...style, right: true });
+    else {
+      write('Price', PRICE, { ...style, right: true });
+      write('Amount', RIGHT, { ...style, right: true });
+    }
     y -= 8;
     page.drawLine({ start: { x: MARGIN, y }, end: { x: RIGHT, y }, thickness: 1, color: INK });
     y -= 18;
@@ -141,15 +149,55 @@ export async function invoicePdf(order: OrderView): Promise<Uint8Array> {
       newPage();
       header();
     }
-    write(String(item.quantity), QTY, { right: true });
-    write(formatPaisa(item.unitPricePaisa), PRICE, { right: true });
-    write(formatPaisa(item.unitPricePaisa * item.quantity), RIGHT, { right: true });
+    write(String(item.quantity), QTY, { right: true, ...(slip && { font: bold, size: 12 }) });
+    if (slip)
+      page.drawRectangle({
+        x: RIGHT - 14,
+        y: y - 3,
+        width: 14,
+        height: 14,
+        borderColor: INK,
+        borderWidth: 1,
+      });
+    else {
+      write(formatPaisa(item.unitPricePaisa), PRICE, { right: true });
+      write(formatPaisa(item.unitPricePaisa * item.quantity), RIGHT, { right: true });
+    }
     for (const line of lines) {
       write(line, MARGIN);
       y -= 14;
     }
     write(item.sku, MARGIN, { size: 8, color: GREY });
     y -= 20;
+  }
+
+  if (slip) {
+    if (y < 170) newPage();
+    const count = order.items.reduce((sum, item) => sum + item.quantity, 0);
+    write(
+      `${count} item${count === 1 ? '' : 's'} in ${order.items.length} line${order.items.length === 1 ? '' : 's'}`,
+      MARGIN,
+      {
+        font: bold,
+      },
+    );
+    y -= 18;
+    write(order.deliveryMethod === 'PICKUP' ? 'Customer collects from the shop' : 'Send by courier', MARGIN);
+    if (order.paymentMethod === 'COD' && order.paymentStatus !== 'PAID') {
+      y -= 18;
+      write(`Collect on delivery: ${formatPaisa(order.totalPaisa)}`, MARGIN, { font: bold });
+    }
+    if (order.customerNote) {
+      y -= 26;
+      write('CUSTOMER NOTE', MARGIN, { size: 8, color: GREY });
+      for (const line of wrap(order.customerNote, regular, 10, RIGHT - MARGIN)) {
+        y -= 14;
+        write(line, MARGIN);
+      }
+    }
+    y -= 48;
+    write('Packed by: ____________________      Checked by: ____________________', MARGIN, { color: GREY });
+    return pdf.save();
   }
 
   if (y < 190) newPage();

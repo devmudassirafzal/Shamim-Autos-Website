@@ -54,6 +54,7 @@ test('the admin is closed to visitors', async ({ page }) => {
 });
 
 test('admin pages work at every width', async ({ page }) => {
+  test.setTimeout(300_000);
   await signIn(page);
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   for (const url of [
@@ -65,6 +66,22 @@ test('admin pages work at every width', async ({ page }) => {
     '/admin/reviews',
     '/admin/activity',
     '/admin/demo-data',
+    '/admin/orders',
+    '/admin/bookings',
+    '/admin/bookings/new',
+    '/admin/bookings/settings',
+    '/admin/quotes',
+    '/admin/customers',
+    '/admin/coupons',
+    '/admin/shipping',
+    '/admin/payment-settings',
+    '/admin/content',
+    '/admin/content/home',
+    '/admin/reports',
+    '/admin/staff',
+    '/admin/settings',
+    '/admin/account',
+    '/admin/search?q=brake',
   ]) {
     await page.goto(url);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

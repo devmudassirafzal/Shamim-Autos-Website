@@ -21,7 +21,7 @@ export function PictureField({
   hint?: string;
   value: string | null | undefined;
   onChange: (url: string | null) => void;
-  folder: 'categories' | 'brands';
+  folder: 'categories' | 'brands' | 'content';
   wide?: boolean;
   error?: string;
 }) {

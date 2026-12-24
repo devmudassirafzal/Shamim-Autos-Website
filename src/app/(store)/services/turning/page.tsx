@@ -1,3 +1,4 @@
+import { ServiceFaqs } from '@/components/services/ServiceFaqs';
 import { Camera, HandCoins, PackageCheck, Truck } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -115,6 +116,7 @@ export default async function TurningPage() {
             />
           </FormPanel>
         </Block>
+        <ServiceFaqs slug="turning" />
       </div>
     </>
   );

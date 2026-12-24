@@ -18,6 +18,7 @@ export type OrderEmailProps = {
     couponCode: string | null;
     courier: string | null;
     trackingNumber: string | null;
+    refundedPaisa?: number;
     minDays: number | null;
     maxDays: number | null;
     deliveryMethod: 'COURIER' | 'PICKUP';
@@ -46,6 +47,18 @@ const COPY: Record<OrderEvent, { subject: string; title: string; text: string; b
     text: 'We checked our account but could not find this payment. Please send us the correct screenshot, or message us and we will sort it out together.',
     button: 'Send a new screenshot',
   },
+  confirmed: {
+    subject: 'Confirmed: order',
+    title: 'Your order is confirmed',
+    text: 'We have checked your order and are getting it ready. We will tell you when it leaves us.',
+    button: 'View your order',
+  },
+  packed: {
+    subject: 'Packed: order',
+    title: 'Your order is packed',
+    text: 'Your parts are packed and will leave us soon.',
+    button: 'View your order',
+  },
   shipped: {
     subject: 'On its way: order',
     title: 'Your order is on its way',
@@ -64,6 +77,24 @@ const COPY: Record<OrderEvent, { subject: string; title: string; text: string; b
     text: 'We hope everything fits and looks great. How did we do? Your review helps other drivers choose the right part.',
     button: 'Tell us how we did',
   },
+  cancelled: {
+    subject: 'Cancelled: order',
+    title: 'Your order was cancelled',
+    text: 'This order has been cancelled. If you did not ask for this, or you already paid, reply on WhatsApp and we will sort it out.',
+    button: 'View your order',
+  },
+  returned: {
+    subject: 'Return received for order',
+    title: 'We have your return',
+    text: 'The items you sent back have arrived. If a refund is due, we will tell you when it is sent.',
+    button: 'View your order',
+  },
+  refunded: {
+    subject: 'Refund sent for order',
+    title: 'Your refund is on its way',
+    text: 'We have sent your refund. Depending on your bank or wallet, it can take a few days to arrive.',
+    button: 'View your order',
+  },
 };
 
 export const orderEmailSubject = (event: OrderEvent, number: string) => `${COPY[event].subject} ${number}`;
@@ -77,6 +108,9 @@ export function OrderEmail({ event, order, link, rejectReason }: OrderEmailProps
       <Paragraph>Hi {order.contactName},</Paragraph>
       <Paragraph>{copy.text}</Paragraph>
       {rejectReason && <Paragraph>Note from us: {rejectReason}</Paragraph>}
+      {event === 'refunded' && order.refundedPaisa ? (
+        <Paragraph>Amount refunded: {formatPaisa(order.refundedPaisa)}</Paragraph>
+      ) : null}
       <Panel>
         <Text style={{ margin: 0, fontSize: 13, letterSpacing: 1, color: C.muted }}>ORDER NUMBER</Text>
         <Text style={{ margin: '4px 0 0', fontSize: 20, fontWeight: 700, color: C.neon }}>

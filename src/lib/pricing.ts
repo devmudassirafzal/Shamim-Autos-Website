@@ -15,7 +15,29 @@ export type CouponRule = {
   startsAt: Date | null;
   endsAt: Date | null;
   isActive: boolean;
+  /** When either list has ids, only matching items count towards the discount. */
+  categoryIds?: string[];
+  productIds?: string[];
 };
+
+export const isRestricted = (coupon: Pick<CouponRule, 'categoryIds' | 'productIds'>) =>
+  Boolean(coupon.categoryIds?.length || coupon.productIds?.length);
+
+/**
+ * The part of the cart a restricted coupon applies to. `categoryPath` holds the item's category and every
+ * category above it, so a coupon for "Lighting" also covers "LED headlights".
+ */
+export function eligibleSubtotal(
+  coupon: Pick<CouponRule, 'categoryIds' | 'productIds'>,
+  lines: { productId: string; categoryPath: string[]; total: Paisa }[],
+): Paisa {
+  if (!isRestricted(coupon)) return lines.reduce((sum, line) => sum + line.total, 0);
+  const products = new Set(coupon.productIds);
+  const categories = new Set(coupon.categoryIds);
+  return lines
+    .filter((line) => products.has(line.productId) || line.categoryPath.some((id) => categories.has(id)))
+    .reduce((sum, line) => sum + line.total, 0);
+}
 
 export type CouponResult =
   { ok: true; code: string; discount: Paisa; freeShipping: boolean } | { ok: false; message: string };
@@ -23,7 +45,15 @@ export type CouponResult =
 export function applyCoupon(
   coupon: CouponRule | null,
   subtotal: Paisa,
-  { now = new Date(), usedByCustomer = 0 } = {},
+  {
+    now = new Date(),
+    usedByCustomer = 0,
+    eligible = subtotal,
+  }: {
+    now?: Date;
+    usedByCustomer?: number;
+    /** From eligibleSubtotal, for restricted coupons. */ eligible?: Paisa;
+  } = {},
 ): CouponResult {
   const fail = (message: string): CouponResult => ({ ok: false, message });
   if (!coupon || !coupon.isActive || (coupon.startsAt && coupon.startsAt > now))
@@ -35,18 +65,24 @@ export function applyCoupon(
     return fail('You have already used this code.');
   if (coupon.minOrderPaisa && subtotal < coupon.minOrderPaisa)
     return fail(`Add ${formatPaisa(coupon.minOrderPaisa - subtotal)} more to use this code.`);
+  if (isRestricted(coupon) && eligible <= 0)
+    return fail("This code doesn't apply to the items in your cart.");
 
   if (coupon.type === 'FREE_SHIPPING')
     return { ok: true, code: coupon.code, discount: 0, freeShipping: true };
 
   // A percentage is rounded down to a whole rupee, so totals stay easy to pay in cash.
-  const raw = coupon.type === 'PERCENT' ? Math.floor((subtotal * coupon.value) / 10_000) * 100 : coupon.value;
-  const discount = Math.min(raw, coupon.maxDiscountPaisa ?? Infinity, subtotal);
+  // A restricted code discounts only the items it covers; the minimum order still counts the whole cart.
+  const base = isRestricted(coupon) ? Math.min(eligible, subtotal) : subtotal;
+  const raw = coupon.type === 'PERCENT' ? Math.floor((base * coupon.value) / 10_000) * 100 : coupon.value;
+  const discount = Math.min(raw, coupon.maxDiscountPaisa ?? Infinity, base);
   return { ok: true, code: coupon.code, discount, freeShipping: false };
 }
 
 export type RateRule = {
   id: string;
+  /** The rate is only offered when the goods cost at least this much, for value bands. */
+  minOrderPaisa?: number | null;
   maxWeightGrams: number | null;
   pricePaisa: number;
   extraKgPaisa: number;
@@ -82,7 +118,9 @@ export function quoteShipping(
   }: { goodsValue: Paisa; weightGrams: number; freeShipping?: boolean },
 ): ShippingQuote | null {
   const usable = rates.filter(
-    (rate) => rate.maxWeightGrams === null || weightGrams <= rate.maxWeightGrams || rate.extraKgPaisa > 0,
+    (rate) =>
+      (rate.minOrderPaisa == null || goodsValue >= rate.minOrderPaisa) &&
+      (rate.maxWeightGrams === null || weightGrams <= rate.maxWeightGrams || rate.extraKgPaisa > 0),
   );
   const isFree = (rate: RateRule) =>
     freeShipping || (rate.freeAbovePaisa !== null && goodsValue >= rate.freeAbovePaisa);

@@ -1,14 +1,23 @@
 import 'server-only';
-import { applyCoupon, orderTotal, quoteShipping, reserve } from '@/lib/pricing';
+import {
+  applyCoupon,
+  eligibleSubtotal,
+  isRestricted,
+  orderTotal,
+  quoteShipping,
+  reserve,
+} from '@/lib/pricing';
 import type { Quote, QuoteLine, quoteRequestSchema } from '@/lib/quote';
 import type { z } from 'zod';
 import { db } from './db';
 import { paymentProviders } from './payments';
 import { getSetting } from './settings';
 
+/** The rates of the zone that lists the city, or of the default zone. A city in two zones uses the higher one. */
 export async function ratesForCity(city: string | undefined) {
   const zones = await db().shippingZone.findMany({
     where: { isActive: true },
+    orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
     select: { cities: true, isDefault: true, rates: { where: { isActive: true } } },
   });
   const wanted = city?.toLowerCase();
@@ -32,7 +41,7 @@ export async function buildQuote(
   for (const line of input.lines)
     wanted.set(line.variantId, (wanted.get(line.variantId) ?? 0) + line.quantity);
 
-  const [variants, commerce, rates, coupon, accounts] = await Promise.all([
+  const [variants, commerce, rates, coupon, accounts, paymentSettings] = await Promise.all([
     db().productVariant.findMany({
       where: {
         id: { in: [...wanted.keys()] },
@@ -53,6 +62,7 @@ export async function buildQuote(
             id: true,
             name: true,
             slug: true,
+            categoryId: true,
             images: { take: 1, orderBy: { sortOrder: 'asc' }, select: { url: true, alt: true } },
           },
         },
@@ -62,6 +72,7 @@ export async function buildQuote(
     input.delivery === 'COURIER' ? ratesForCity(input.city) : [],
     input.coupon ? db().coupon.findUnique({ where: { code: input.coupon } }) : null,
     db().paymentAccount.findMany({ where: { isActive: true } }),
+    getSetting('payments'),
   ]);
 
   const byId = new Map(variants.map((variant) => [variant.id, variant]));
@@ -102,7 +113,27 @@ export async function buildQuote(
           where: { couponId: coupon.id, contactPhone: phone, status: { not: 'CANCELLED' }, deletedAt: null },
         })
       : 0;
-  const applied = input.coupon ? applyCoupon(coupon, subtotal, { usedByCustomer }) : null;
+  let eligible = subtotal;
+  if (coupon && isRestricted(coupon)) {
+    // Each line's category and the ones above it, so a coupon for a parent category covers its children.
+    const categories = await db().category.findMany({ select: { id: true, parentId: true } });
+    const parent = new Map(categories.map((category) => [category.id, category.parentId]));
+    const pathOf = (id: string) => {
+      const path: string[] = [];
+      for (let at: string | null | undefined = id; at && !path.includes(at); at = parent.get(at))
+        path.push(at);
+      return path;
+    };
+    eligible = eligibleSubtotal(
+      coupon,
+      lines.map((line) => ({
+        productId: line.productId,
+        categoryPath: pathOf(byId.get(line.variantId)!.product.categoryId),
+        total: line.unitPrice * line.quantity,
+      })),
+    );
+  }
+  const applied = input.coupon ? applyCoupon(coupon, subtotal, { usedByCustomer, eligible }) : null;
   const discount = applied?.ok ? applied.discount : 0;
 
   const shipping =
@@ -115,7 +146,13 @@ export async function buildQuote(
       : null;
 
   const beforeFee = orderTotal({ subtotal, discount, shipping: shipping?.price ?? 0, codFee: 0 });
-  const context = { amount: beforeFee, delivery: input.delivery, settings: commerce, accounts };
+  const enabled = {
+    COD: paymentSettings.COD.enabled,
+    JAZZCASH: paymentSettings.JAZZCASH.enabled,
+    EASYPAISA: paymentSettings.EASYPAISA.enabled,
+    BANK_TRANSFER: paymentSettings.BANK_TRANSFER.enabled,
+  };
+  const context = { amount: beforeFee, delivery: input.delivery, settings: commerce, accounts, enabled };
   const payments = paymentProviders
     .filter((provider) => provider.isOffered(context))
     .map((provider) => ({

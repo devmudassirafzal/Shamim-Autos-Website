@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+import { after, NextResponse } from 'next/server';
 import { transactionField } from '@/schemas/checkout';
-import { notifyStaff } from '@/server/admin/notifications';
+import { alertStaff } from '@/server/staff-alerts';
 import { db } from '@/server/db';
 import { proofProblem, recordPaymentProof } from '@/server/orders';
 import { canStoreFiles, detectFileType, storePrivateFile } from '@/server/private-files';
@@ -52,11 +52,13 @@ export async function POST(request: Request) {
     const fileId = await storePrivateFile('payment-proofs', bytes);
     const result = await recordPaymentProof(order.id, { fileId, reference: reference.data || null });
     if (result.ok)
-      await notifyStaff({
-        type: 'payment',
-        title: `Payment to check for ${order.number}`,
-        href: '/admin/payments',
-      });
+      after(() =>
+        alertStaff(
+          'payment',
+          { type: 'payment', title: `Payment to check for ${order.number}`, href: '/admin/payments' },
+          [['Order', order.number]],
+        ),
+      );
     return NextResponse.json(result, { status: result.ok ? 200 : 409 });
   } catch (error) {
     console.error('Payment proof upload failed', error);

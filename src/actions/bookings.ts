@@ -8,6 +8,7 @@ import { changeAllowed, HOLDING, nextReference, reminderMark, SlotTaken, withSlo
 import { db } from '@/server/db';
 import { guestCustomer } from '@/server/orders';
 import { allowRequest } from '@/server/rate-limit';
+import { getStoreInfo, MAINTENANCE_REFUSAL } from '@/server/store-info';
 import { getAccount } from '@/server/session';
 import { checkKey, signKey } from '@/server/signed-keys';
 
@@ -23,6 +24,7 @@ export async function bookServiceAction(input: BookingInput): Promise<ActionResu
 
   try {
     if (!(await allowRequest('booking')) || !(await allowRequest('booking', data.phone))) return TOO_MANY;
+    if ((await getStoreInfo()).maintenance) return MAINTENANCE_REFUSAL;
     // Fails here, before anything is saved, when the site has no signing secret.
     signKey('booking', 'check');
 

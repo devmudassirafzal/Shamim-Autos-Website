@@ -5,10 +5,10 @@ import { parseRupees } from '@/lib/money';
 // The product form, checked the same way in the browser and in the server action.
 // Inputs are text, as typed; the parsed values are paisa, whole numbers and dates.
 
-const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
+export const text = (max: number) => z.string().trim().max(max, `Keep it under ${max} characters.`);
 const optionalId = z.string().max(40).default('');
 
-const money = (label: string) =>
+export const money = (label: string) =>
   z.string().transform((value, context) => {
     const paisa = parseRupees(value);
     if (paisa === null) {
@@ -18,7 +18,7 @@ const money = (label: string) =>
     return paisa;
   });
 
-const optionalMoney = (label: string) =>
+export const optionalMoney = (label: string) =>
   z.string().transform((value, context) => {
     if (!value.trim()) return null;
     const paisa = parseRupees(value);
@@ -29,7 +29,7 @@ const optionalMoney = (label: string) =>
     return paisa;
   });
 
-const whole = (label: string, max = 1_000_000) =>
+export const whole = (label: string, max = 1_000_000) =>
   z.string().transform((value, context) => {
     const clean = value.trim().replace(/,/g, '');
     if (!/^\d+$/.test(clean) || Number(clean) > max) {
@@ -39,7 +39,7 @@ const whole = (label: string, max = 1_000_000) =>
     return Number(clean);
   });
 
-const optionalWhole = (label: string) =>
+export const optionalWhole = (label: string) =>
   z.string().transform((value, context) => {
     const clean = value.trim().replace(/,/g, '');
     if (!clean) return null;

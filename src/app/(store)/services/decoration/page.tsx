@@ -3,6 +3,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import { ServiceFaqs } from '@/components/services/ServiceFaqs';
 import { BookingForm } from '@/components/services/BookingForm';
 import { PickButton } from '@/components/services/PickButton';
 import { QuoteForm } from '@/components/services/QuoteForm';
@@ -149,6 +150,7 @@ export default async function DecorationPage({ searchParams }: Props) {
             />
           </FormPanel>
         </Block>
+        <ServiceFaqs slug="decoration" />
       </div>
     </>
   );

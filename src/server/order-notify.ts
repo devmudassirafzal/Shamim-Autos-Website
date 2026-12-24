@@ -18,9 +18,13 @@ export const eventForStatus = (status: OrderStatus): OrderEvent | null =>
   (
     ({
       PAYMENT_VERIFIED: 'paymentVerified',
+      CONFIRMED: 'confirmed',
+      PACKED: 'packed',
       SHIPPED: 'shipped',
       READY_FOR_PICKUP: 'readyForPickup',
       DELIVERED: 'delivered',
+      CANCELLED: 'cancelled',
+      RETURNED: 'returned',
     }) as const
   )[status as string] ?? null;
 
@@ -58,6 +62,7 @@ export async function whatsappUpdateLink(orderId: string, event: OrderEvent): Pr
     payment: PAYMENT_LABEL[order.paymentMethod],
     courier: order.courier ?? 'our courier',
     tracking: order.trackingNumber ?? '',
+    refund: formatPaisa(order.refundedPaisa),
     link: orderLink(order),
   });
   return customerWhatsappLink(order.contactPhone, message);

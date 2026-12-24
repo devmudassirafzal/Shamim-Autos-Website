@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, ChevronDown, LogOut, Search, ShieldCheck, Store } from 'lucide-react';
+import { Bell, ChevronDown, KeyRound, LogOut, Search, ShieldCheck, Store } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { DropdownMenu, Popover } from 'radix-ui';
@@ -27,7 +27,7 @@ export function AdminSearch({ defaultValue = '' }: { defaultValue?: string }) {
         name="q"
         type="search"
         defaultValue={defaultValue}
-        placeholder="Search orders, products, bookings"
+        placeholder="Search orders, customers, products"
         className={cn(controlClasses, 'h-10 pr-3 pl-9 type-small')}
       />
     </form>
@@ -163,6 +163,11 @@ export function ProfileMenu({ name, role, canSecure }: { name: string; role: str
             <a href="/" target="_blank" rel="noopener">
               <Store aria-hidden /> View the shop
             </a>
+          </DropdownMenu.Item>
+          <DropdownMenu.Item asChild className={item}>
+            <Link href="/admin/account">
+              <KeyRound aria-hidden /> My account
+            </Link>
           </DropdownMenu.Item>
           {canSecure && (
             <DropdownMenu.Item asChild className={item}>

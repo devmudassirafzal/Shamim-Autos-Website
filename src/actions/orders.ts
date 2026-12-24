@@ -6,9 +6,10 @@ import { OTHER_CITY, provinceOf } from '@/config/cities';
 import { type ActionResult, invalid, SERVER_PROBLEM, TOO_MANY } from '@/lib/action-result';
 import type { Quote } from '@/lib/quote';
 import { quoteRequestSchema } from '@/lib/quote';
+import { formatPaisa } from '@/lib/money';
+import { PAYMENT_LABEL } from '@/lib/order-status';
 import { checkoutSchema, trackSchema } from '@/schemas/checkout';
 import { db } from '@/server/db';
-import { notifyStaff } from '@/server/admin/notifications';
 import { emailOrderUpdate } from '@/server/order-notify';
 import { type Tracked, trackOrder } from '@/server/order-view';
 import { placeOrder } from '@/server/orders';
@@ -16,6 +17,8 @@ import { paymentProvider } from '@/server/payments';
 import { allowRequest } from '@/server/rate-limit';
 import { getAccount } from '@/server/session';
 import { signKey } from '@/server/signed-keys';
+import { alertLowStock, alertStaff } from '@/server/staff-alerts';
+import { getStoreInfo, MAINTENANCE_REFUSAL } from '@/server/store-info';
 
 const placeSchema = z.object({
   details: checkoutSchema,
@@ -43,6 +46,7 @@ export async function placeOrderAction(input: PlaceOrderRequest): Promise<PlaceO
   const { details, lines, coupon, saveAddress, ...rest } = parsed.data;
 
   try {
+    if ((await getStoreInfo()).maintenance) return MAINTENANCE_REFUSAL;
     if (!(await allowRequest('checkout')) || !(await allowRequest('checkout', details.phone)))
       return {
         ok: false,
@@ -59,14 +63,24 @@ export async function placeOrderAction(input: PlaceOrderRequest): Promise<PlaceO
     const { order, isNew } = result;
     if (isNew) {
       after(() => emailOrderUpdate(order.id, 'placed'));
-      after(() =>
-        notifyStaff({
-          type: 'order',
-          title: `New order ${order.number}`,
-          body: `${details.name}, ${details.delivery === 'PICKUP' ? 'store pickup' : details.city}`,
-          href: `/admin/orders?q=${order.number}`,
-        }),
-      );
+      after(async () => {
+        await alertStaff(
+          'order',
+          {
+            type: 'order',
+            title: `New order ${order.number}`,
+            body: `${details.name}, ${details.delivery === 'PICKUP' ? 'store pickup' : details.city}`,
+            href: `/admin/orders/${order.id}`,
+          },
+          [
+            ['Order', order.number],
+            ['Customer', `${details.name}, ${details.phone}`],
+            ['Total', formatPaisa(order.totalPaisa)],
+            ['Payment', PAYMENT_LABEL[details.payment]],
+          ],
+        );
+        await alertLowStock(lines);
+      });
       if (customerId) await db().cartItem.deleteMany({ where: { cart: { customerId } } });
       if (customerId && saveAddress && details.delivery === 'COURIER')
         await db()

@@ -47,6 +47,7 @@ model User {
   customer         Customer?
   stockMovements   StockMovement[]
   orderEvents      OrderStatusHistory[]
+  orderNotes       OrderNote[]
   reviewedPayments Payment[]
   blogPosts        BlogPost[]
   notifications    Notification[]
@@ -113,6 +114,8 @@ model Customer {
   phone     String
   email     String?
   notes     String?
+  /// Labels staff give, such as "Workshop" or "VIP".
+  tags      String[] @default([])
   isBlocked Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -130,6 +133,7 @@ model Customer {
   @@index([phone])
   @@index([email])
   @@index([createdAt])
+  @@index([tags], type: Gin)
 }
 
 model Address {
@@ -606,6 +610,10 @@ model Order {
   couponId       String?
   couponCode     String?
   customerNote   String?
+  /// Money given back to the customer, after a cancellation or a return.
+  refundedPaisa  Int            @default(0)
+  refundedAt     DateTime?
+  refundNote     String?
   /// Stops a double tap on "Place order" from creating two orders.
   idempotencyKey String         @unique
   createdAt      DateTime       @default(now())
@@ -619,6 +627,7 @@ model Order {
   history        OrderStatusHistory[]
   payments       Payment[]
   stockMovements StockMovement[]
+  notes          OrderNote[]
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -638,6 +647,8 @@ model OrderItem {
   sku            String
   imageUrl       String?
   unitPricePaisa Int
+  /// The variant's cost when ordered, for profit reports. Null when no cost was entered.
+  unitCostPaisa  Int?
   quantity       Int
 
   order   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
@@ -673,6 +684,21 @@ model OrderStatusHistory {
   actor     String       @default("System")
   userId    String?
   createdAt DateTime     @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([orderId, createdAt])
+}
+
+/// Staff-only notes on an order. Customers never see them.
+model OrderNote {
+  id        String   @id @default(cuid())
+  orderId   String
+  userId    String?
+  author    String
+  body      String
+  createdAt DateTime @default(now())
 
   order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
   user  User? @relation(fields: [userId], references: [id], onDelete: SetNull)
@@ -724,6 +750,7 @@ model ShippingZone {
   /// Used for cities no other zone lists.
   isDefault Boolean        @default(false)
   isActive  Boolean        @default(true)
+  sortOrder Int            @default(0)
   rates     ShippingRate[]
 }
 
@@ -731,6 +758,8 @@ model ShippingRate {
   id             String  @id @default(cuid())
   zoneId         String
   name           String
+  /// The rate applies only when the goods, after discounts, cost at least this much.
+  minOrderPaisa  Int?
   /// Weight the price covers. Empty means any weight.
   maxWeightGrams Int?
   pricePaisa     Int
@@ -759,6 +788,8 @@ model Coupon {
   /// Sample data from the seed, removed by "Remove demo data".
   isDemo           Boolean    @default(false)
   code             String     @unique
+  /// Staff-only reminder of what the code is for.
+  description      String?
   type             CouponType
   /// Whole percent for PERCENT, paisa for FIXED.
   value            Int        @default(0)
@@ -768,6 +799,9 @@ model Coupon {
   /// Orders per phone number.
   perCustomerLimit Int?
   usedCount        Int        @default(0)
+  /// When either list has entries, the discount counts only those items. Categories include their subcategories.
+  categoryIds      String[]   @default([])
+  productIds       String[]   @default([])
   startsAt         DateTime?
   endsAt           DateTime?
   isActive         Boolean    @default(true)
@@ -788,6 +822,8 @@ model Service {
   videoUrl        String?
   fromPricePaisa  Int?
   durationMinutes Int      @default(60)
+  /// Colour of this service's bookings in the admin calendar, as a hex value.
+  color           String?
   /// Turning work is quoted and dropped off, not booked into a time slot.
   bookable        Boolean  @default(true)
   sortOrder       Int      @default(0)
@@ -905,6 +941,10 @@ model Booking {
   addons         Json?
   products       String?
   notes          String?
+  /// Staff-only note.
+  staffNote      String?
+  /// Booked by staff for a customer at the counter or on the phone.
+  walkIn         Boolean       @default(false)
   reminderSentAt DateTime?
   cancelledAt    DateTime?
   createdAt      DateTime      @default(now())
@@ -968,6 +1008,12 @@ model QuoteRequest {
   status        QuoteStatus @default(NEW)
   quotedPaisa   Int?
   staffNote     String?
+  /// The reply sent to the customer with the price.
+  replyMessage  String?
+  repliedAt     DateTime?
+  /// Set once staff turn the quote into a booking or an order.
+  bookingId     String?     @unique
+  orderId       String?     @unique
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
 
@@ -1101,6 +1147,8 @@ model LookbookProduct {
 
 model Testimonial {
   id          String   @id @default(cuid())
+  /// Sample data from the seed, removed by "Remove demo data".
+  isDemo      Boolean  @default(false)
   name        String
   city        String?
   vehicle     String?

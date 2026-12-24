@@ -5,6 +5,7 @@ import { formatDateTime } from '@/lib/admin-format';
 import { can } from '@/lib/admin-roles';
 import { formatPaisa } from '@/lib/money';
 import { STATUS_LABEL } from '@/lib/order-status';
+import { listCustomers } from '@/server/admin/customers';
 import { listBookings, listOrders } from '@/server/admin/lists';
 import { listProducts, productFilters } from '@/server/admin/products';
 import { requireAdmin } from '@/server/admin/session';
@@ -13,27 +14,30 @@ export const metadata: Metadata = { title: 'Search' };
 
 const SHOWN = 6;
 
-/** The top bar's search: orders, bookings and, for roles that manage the catalogue, products. */
+/** The top bar's search: orders, bookings and, for roles that may see them, customers and products. */
 export default async function SearchPage({ searchParams }: PageProps<'/admin/search'>) {
   const admin = await requireAdmin('dashboard', '/admin/search');
   const params = await searchParams;
   const q = typeof params.q === 'string' ? params.q.trim().slice(0, 80) : '';
   const catalogue = can(admin.role, 'catalogue');
-  const [orders, bookings, products] = q
+  const people = can(admin.role, 'customers');
+  const [orders, bookings, customers, products] = q
     ? await Promise.all([
         listOrders({ q }),
         listBookings({ q }),
+        people ? listCustomers({ q }) : Promise.resolve(null),
         catalogue ? listProducts(productFilters({ q })) : Promise.resolve(null),
       ])
-    : [null, null, null];
+    : [null, null, null, null];
   const query = encodeURIComponent(q);
-  const nothing = q && !orders?.total && !bookings?.total && !products?.total;
+  const nothing = q && !orders?.total && !bookings?.total && !customers?.total && !products?.total;
+  const covered = ['Orders', 'bookings', people && 'customers', catalogue && 'products'].filter(Boolean);
 
   return (
     <>
       <PageHeader
         title={q ? `Results for “${q}”` : 'Search'}
-        text={catalogue ? 'Orders, bookings and products.' : 'Orders and bookings.'}
+        text={`${covered.slice(0, -1).join(', ')} and ${covered.at(-1)}.`}
       />
       {!q && (
         <Empty
@@ -63,7 +67,7 @@ export default async function SearchPage({ searchParams }: PageProps<'/admin/sea
               {orders.rows.slice(0, SHOWN).map((order) => (
                 <li key={order.id}>
                   <Link
-                    href={`/admin/orders?q=${encodeURIComponent(order.number)}`}
+                    href={`/admin/orders/${order.id}`}
                     className="flex items-center gap-3 rounded-control p-2 hover:bg-hover"
                   >
                     <span className="min-w-0 flex-1">
@@ -93,12 +97,43 @@ export default async function SearchPage({ searchParams }: PageProps<'/admin/sea
               {bookings.rows.slice(0, SHOWN).map((booking) => (
                 <li key={booking.id}>
                   <Link
-                    href={`/admin/bookings?q=${encodeURIComponent(booking.reference)}`}
+                    href={`/admin/bookings/${booking.id}`}
                     className="block rounded-control p-2 hover:bg-hover"
                   >
                     <span className="font-mono">{booking.reference}</span> · {booking.contactName}
                     <span className="block text-muted type-small">
                       {booking.service.name} · {formatDateTime(booking.startsAt)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        )}
+        {customers && customers.total > 0 && (
+          <Panel
+            title={`Customers (${customers.total})`}
+            action={
+              customers.total > SHOWN ? (
+                <Link href={`/admin/customers?q=${query}`} className="text-accent-ink type-small">
+                  See all
+                </Link>
+              ) : undefined
+            }
+          >
+            <ul className="grid gap-1">
+              {customers.rows.slice(0, SHOWN).map((customer) => (
+                <li key={customer.id}>
+                  <Link
+                    href={`/admin/customers/${customer.id}`}
+                    className="flex items-center gap-3 rounded-control p-2 hover:bg-hover"
+                  >
+                    <span className="min-w-0 flex-1">
+                      {customer.name}
+                      <span className="block font-mono text-muted type-small">{customer.phone}</span>
+                    </span>
+                    <span className="text-muted tabular-nums type-small">
+                      {customer.orders} order{customer.orders === 1 ? '' : 's'}
                     </span>
                   </Link>
                 </li>

@@ -3,6 +3,7 @@ import type { Prisma } from '@/generated/prisma/client';
 import type { OrderStatus } from '@/lib/order-status';
 import { parseOrderNumber } from '@/lib/order-status';
 import { db } from './db';
+import { getSetting } from './settings';
 import { type OrderAddress, proofProblem } from './orders';
 import { checkKey, signKey } from './signed-keys';
 
@@ -65,6 +66,12 @@ const toView = ({ customer, ...row }: Row): OrderView => ({
   ownedByAccount: Boolean(customer?.userId),
 });
 
+/** Any order, for staff pages that have already checked the role. */
+export async function getOrderForStaff(id: string): Promise<OrderView | null> {
+  const row = await db().order.findFirst({ where: { id, deletedAt: null }, select: orderSelect });
+  return row && toView(row);
+}
+
 /** The order behind a private link. Null when the key is wrong, the same as when the order does not exist. */
 export async function getOrderByKey(number: string, key: unknown): Promise<OrderView | null> {
   const row = await db().order.findFirst({ where: { number, deletedAt: null }, select: orderSelect });
@@ -97,14 +104,32 @@ export async function listCustomerOrders(customerId: string, take?: number) {
 }
 export type OrderListItem = Awaited<ReturnType<typeof listCustomerOrders>>[number];
 
-export type AccountInfo = { method: string; title: string; number: string; bankName: string | null };
+export type AccountInfo = {
+  method: string;
+  title: string;
+  number: string;
+  bankName: string | null;
+  /** The shop's steps for this way of paying, the same on every account of the method. */
+  instructions: string | null;
+};
 
-export const paymentAccountsFor = (method: Row['paymentMethod']): Promise<AccountInfo[]> =>
-  db().paymentAccount.findMany({
-    where: { method, isActive: true },
-    orderBy: { sortOrder: 'asc' },
-    select: { method: true, title: true, number: true, bankName: true },
-  });
+/** Every active account, with the shop's instructions for its method. */
+export async function paymentAccounts(method?: Row['paymentMethod']): Promise<AccountInfo[]> {
+  const [accounts, settings] = await Promise.all([
+    db().paymentAccount.findMany({
+      where: { isActive: true, ...(method ? { method } : {}) },
+      orderBy: { sortOrder: 'asc' },
+      select: { method: true, title: true, number: true, bankName: true },
+    }),
+    getSetting('payments'),
+  ]);
+  return accounts.map((account) => ({
+    ...account,
+    instructions: settings[account.method].instructions || null,
+  }));
+}
+
+export const paymentAccountsFor = (method: Row['paymentMethod']) => paymentAccounts(method);
 
 export type Tracked = {
   number: string;

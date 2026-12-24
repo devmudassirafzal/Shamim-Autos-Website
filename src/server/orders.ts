@@ -36,7 +36,7 @@ export type PlaceOrderInput = {
 };
 
 export type PlaceOrderResult =
-  | { ok: true; order: { id: string; number: string }; isNew: boolean }
+  | { ok: true; order: { id: string; number: string; totalPaisa: number }; isNew: boolean }
   | { ok: false; message: string; quote?: Quote };
 
 export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResult> {
@@ -79,11 +79,15 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
         const lines = [...quote.lines].sort((a, b) => a.variantId.localeCompare(b.variantId));
         for (const line of lines) await takeStock(tx, line);
         if (couponId) await useCoupon(tx, couponId);
-
-        const year = pakistanYear();
-        const [counter] = await tx.$queryRaw<{ last: number }[]>`
-          INSERT INTO "OrderCounter" ("year", "last") VALUES (${year}, 1)
-          ON CONFLICT ("year") DO UPDATE SET "last" = "OrderCounter"."last" + 1 RETURNING "last"`;
+        // Cost is copied onto the order, so profit reports stay right when a cost price changes later.
+        const costs = new Map(
+          (
+            await tx.productVariant.findMany({
+              where: { id: { in: lines.map((line) => line.variantId) } },
+              select: { id: true, costPaisa: true },
+            })
+          ).map((variant) => [variant.id, variant.costPaisa]),
+        );
 
         const address: OrderAddress | null =
           details.delivery === 'COURIER'
@@ -97,7 +101,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 
         const created = await tx.order.create({
           data: {
-            number: orderNumber(year, counter!.last),
+            number: await nextOrderNumber(tx),
             customerId,
             contactName: details.name,
             contactPhone: details.phone,
@@ -125,6 +129,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
                 sku: line.sku,
                 imageUrl: line.image?.url,
                 unitPricePaisa: line.unitPrice,
+                unitCostPaisa: costs.get(line.variantId) ?? null,
                 quantity: line.quantity,
               })),
             },
@@ -138,7 +143,7 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
               })),
             },
           },
-          select: { id: true, number: true },
+          select: { id: true, number: true, totalPaisa: true },
         });
 
         await countSales(tx, quote.lines, 1);
@@ -169,9 +174,18 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlaceOrderResu
 }
 
 const findByKey = (idempotencyKey: string) =>
-  db().order.findUnique({ where: { idempotencyKey }, select: { id: true, number: true } });
+  db().order.findUnique({ where: { idempotencyKey }, select: { id: true, number: true, totalPaisa: true } });
 
 /** One record per phone for people without an account. Orders, bookings and quotes share it. */
+/** SA-2026-000123. The counter row is locked by the upsert, so two orders never share a number. */
+export async function nextOrderNumber(tx: Tx): Promise<string> {
+  const year = pakistanYear();
+  const [counter] = await tx.$queryRaw<{ last: number }[]>`
+    INSERT INTO "OrderCounter" ("year", "last") VALUES (${year}, 1)
+    ON CONFLICT ("year") DO UPDATE SET "last" = "OrderCounter"."last" + 1 RETURNING "last"`;
+  return orderNumber(year, counter!.last);
+}
+
 export async function guestCustomer({
   name,
   phone,

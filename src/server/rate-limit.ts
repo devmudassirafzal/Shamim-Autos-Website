@@ -31,6 +31,7 @@ const LIMITS = {
   'quote-request': { limit: 20, subjectLimit: 5, windowSeconds: 3600 },
   'admin-login': { limit: 30, subjectLimit: 6, windowSeconds: 900 },
   'admin-code': { limit: 30, subjectLimit: 6, windowSeconds: 900 },
+  'admin-password': { limit: 30, subjectLimit: 6, windowSeconds: 900 },
 } satisfies Record<string, Limit>;
 
 const hash = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 32);

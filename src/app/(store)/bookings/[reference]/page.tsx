@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { DrawnCheck } from '@/components/order/DrawnCheck';
 import { BookingActions } from '@/components/services/BookingActions';
 import { Button, WhatsAppButton } from '@/components/ui/button';
+import { getStoreInfo } from '@/server/store-info';
 import { site, whatsappLink } from '@/config/site';
 import { BOOKING_STATUS, formatBookingTime } from '@/lib/booking-text';
 import { formatPaisa } from '@/lib/money';
@@ -29,6 +30,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
   if (!(await allowRequest('booking-change'))) notFound();
   const account = await getAccount();
   const booking = await getOwnBooking(reference, key, account?.customerId ?? null);
+  const store = await getStoreInfo();
   if (!booking) notFound();
 
   const { allowed, cutoffHours } = await changeAllowed(booking);
@@ -113,7 +115,7 @@ export default async function BookingPage({ params, searchParams }: Props) {
         </dl>
         {!cancelled && (
           <p className="text-muted type-small">
-            Pay at the shop when the work is done.{site.address ? ` We are at ${site.address}.` : ''}
+            Pay at the shop when the work is done.{store.address ? ` We are at ${store.address}.` : ''}
           </p>
         )}
       </section>

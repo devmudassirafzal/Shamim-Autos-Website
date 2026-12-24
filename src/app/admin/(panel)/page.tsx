@@ -269,7 +269,7 @@ export default async function DashboardPage() {
             action={<span className="type-mono-label text-muted">Last 30 days</span>}
           >
             {data.topProducts.length ? (
-              <ol className="grid gap-1">
+              <ol className="grid grid-cols-[minmax(0,1fr)] gap-1">
                 {data.topProducts.map((product, index) => {
                   const body = (
                     <>

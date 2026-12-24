@@ -1,6 +1,7 @@
 import { CalendarCheck, Check, Clock, Droplets } from 'lucide-react';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { ServiceFaqs } from '@/components/services/ServiceFaqs';
 import { BookingForm } from '@/components/services/BookingForm';
 import { OilFinder } from '@/components/services/OilFinder';
 import { PickButton } from '@/components/services/PickButton';
@@ -150,6 +151,7 @@ export default async function OilChangePage() {
             />
           </FormPanel>
         </Block>
+        <ServiceFaqs slug="oil-change" />
       </div>
     </>
   );

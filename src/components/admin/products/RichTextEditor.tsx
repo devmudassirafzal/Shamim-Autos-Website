@@ -52,7 +52,9 @@ export default function RichTextEditor({ id, value, onChange, labelledBy, descri
   const editor = useEditor({
     extensions,
     content: (value as object | null) ?? '',
-    immediatelyRender: false,
+    // Loaded with ssr: false, so the editor can be made in the first render. Waiting for an effect left it
+    // blank under React 19.3: the editor existed but the component never drew it.
+    immediatelyRender: true,
     editorProps: {
       attributes: {
         id,

@@ -1,14 +1,16 @@
 import { after, NextResponse } from 'next/server';
+import { site } from '@/config/site';
 import { NoticeEmail } from '@/emails/BookingEmail';
 import { fieldErrors } from '@/lib/action-result';
 import { QUOTE_SERVICE_NAME } from '@/lib/booking-text';
 import { MAX_QUOTE_PHOTOS, quoteSchema } from '@/schemas/services';
 import { nextReference, staffEmails } from '@/server/bookings';
+import { emailsAlert } from '@/server/staff-alerts';
 import { db } from '@/server/db';
 import { notifyStaff } from '@/server/admin/notifications';
 import { sendEmail } from '@/server/email';
 import { guestCustomer } from '@/server/orders';
-import { canStoreFiles, detectFileType, privateFileUrl, storePrivateFile } from '@/server/private-files';
+import { canStoreFiles, detectFileType, storePrivateFile } from '@/server/private-files';
 import { allowRequest } from '@/server/rate-limit';
 import { getAccount } from '@/server/session';
 
@@ -82,7 +84,7 @@ export async function POST(request: Request) {
       }),
     );
 
-    after(() => notify(quote.reference, data, stored));
+    after(() => notify(quote, data, stored.length));
     return NextResponse.json({
       ok: true,
       reference: quote.reference,
@@ -95,11 +97,17 @@ export async function POST(request: Request) {
   }
 }
 
-async function notify(reference: string, data: ReturnType<typeof quoteSchema.parse>, photoIds: string[]) {
+async function notify(
+  { id, reference }: { id: string; reference: string },
+  data: ReturnType<typeof quoteSchema.parse>,
+  photos: number,
+) {
+  const href = `/admin/quotes/${id}`;
   await notifyStaff({
     type: 'quote',
     title: `Quote request ${reference}`,
     body: `${data.name}, ${data.description.slice(0, 80)}`,
+    href,
   });
   const service = QUOTE_SERVICE_NAME[data.service];
   const lines: [string, string][] = [
@@ -110,21 +118,24 @@ async function notify(reference: string, data: ReturnType<typeof quoteSchema.par
   ];
   if (data.vehicle) lines.push(['Car', data.vehicle]);
   if (data.preferredDate) lines.push(['Drop-off', data.preferredDate]);
-  lines.push(['Photos', String(photoIds.length)]);
-  const text = [
-    data.description,
-    data.measurements && `Measurements: ${data.measurements}`,
-    // Links stay valid for a week, until the admin panel can show the photos.
-    ...photoIds.map((id, index) => `Photo ${index + 1}: ${privateFileUrl(id, 24 * 7)}`),
-  ]
+  lines.push(['Photos', String(photos)]);
+  // Photos are private: staff see them in the admin, never through a link in an email.
+  const text = [data.description, data.measurements && `Measurements: ${data.measurements}`]
     .filter(Boolean)
     .join('\n\n');
 
-  const sends = (await staffEmails()).map((to) =>
+  const recipients = (await emailsAlert('quote')) ? await staffEmails() : [];
+  const sends = recipients.map((to) =>
     sendEmail({
       to,
       subject: `Quote request ${reference}: ${service}`,
-      body: NoticeEmail({ title: `New quote request: ${service}`, lines, text }),
+      body: NoticeEmail({
+        title: `New quote request: ${service}`,
+        lines,
+        text,
+        link: `${site.url}${href}`,
+        linkLabel: 'Open it in the admin',
+      }),
     }),
   );
   if (data.email)

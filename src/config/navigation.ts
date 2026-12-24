@@ -36,6 +36,7 @@ export const FOOTER_COLUMNS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: 'Track your order', href: '/track' },
       { label: 'Questions & answers', href: '/faq' },
+      { label: 'Blog', href: '/blog' },
       { label: 'Your account', href: '/account' },
       { label: 'Contact us', href: '/contact' },
     ],
@@ -45,6 +46,7 @@ export const FOOTER_COLUMNS: { title: string; links: NavLink[] }[] = [
     links: [
       { label: 'Delivery', href: '/policies/delivery' },
       { label: 'Returns', href: '/policies/returns' },
+      { label: 'Warranty', href: '/policies/warranty' },
       { label: 'Privacy', href: '/policies/privacy' },
       { label: 'Terms', href: '/policies/terms' },
     ],
@@ -59,6 +61,15 @@ const BUILT = [
   '/services/oil-change',
   '/services/turning',
   '/services/decoration',
+  '/lookbook',
+  '/about',
+  '/faq',
+  '/blog',
+  '/policies/delivery',
+  '/policies/returns',
+  '/policies/warranty',
+  '/policies/privacy',
+  '/policies/terms',
 ];
 
 /** Pages that are linked now and built in a later phase. Everything else is a real 404. */

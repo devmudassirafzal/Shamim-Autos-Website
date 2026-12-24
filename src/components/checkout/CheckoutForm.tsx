@@ -14,7 +14,6 @@ import { Checkbox } from '@/components/ui/choice';
 import { Combobox } from '@/components/ui/combobox';
 import { Field, Input, Textarea } from '@/components/ui/field';
 import { CITY_OPTIONS, cityFields, OTHER_CITY } from '@/config/cities';
-import { site } from '@/config/site';
 import { useDeliveryCity } from '@/hooks/use-delivery-city';
 import { OFFLINE, showFieldErrors } from '@/lib/action-result';
 import { formatPaisa } from '@/lib/money';
@@ -230,8 +229,8 @@ export function CheckoutForm(props: CheckoutFormProps) {
 
           {pickup ? (
             <p className="rounded-card border border-line bg-surface p-4 text-muted type-body">
-              {site.address
-                ? `Collect it from ${site.address}.`
+              {props.pickupAddress
+                ? `Collect it from ${props.pickupAddress}.`
                 : 'We will send you the shop location on WhatsApp when your order is ready to collect.'}
             </p>
           ) : (

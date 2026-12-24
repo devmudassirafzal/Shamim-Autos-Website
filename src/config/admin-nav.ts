@@ -5,6 +5,15 @@ export type AdminIcon =
   | 'orders'
   | 'payments'
   | 'bookings'
+  | 'quotes'
+  | 'customers'
+  | 'coupons'
+  | 'shipping'
+  | 'payment-settings'
+  | 'content'
+  | 'reports'
+  | 'staff'
+  | 'settings'
   | 'products'
   | 'import'
   | 'categories'
@@ -30,6 +39,8 @@ export const ADMIN_NAV: { title: string; links: AdminLink[] }[] = [
       { href: '/admin/orders', label: 'Orders', icon: 'orders', area: 'orders' },
       { href: '/admin/payments', label: 'Payment checks', icon: 'payments', area: 'orders' },
       { href: '/admin/bookings', label: 'Bookings', icon: 'bookings', area: 'bookings' },
+      { href: '/admin/quotes', label: 'Quote requests', icon: 'quotes', area: 'bookings' },
+      { href: '/admin/customers', label: 'Customers', icon: 'customers', area: 'customers' },
     ],
   },
   {
@@ -45,8 +56,23 @@ export const ADMIN_NAV: { title: string; links: AdminLink[] }[] = [
     ],
   },
   {
+    title: 'Selling',
+    links: [
+      { href: '/admin/coupons', label: 'Coupons', icon: 'coupons', area: 'money' },
+      { href: '/admin/shipping', label: 'Shipping', icon: 'shipping', area: 'money' },
+      { href: '/admin/payment-settings', label: 'Payment settings', icon: 'payment-settings', area: 'money' },
+      { href: '/admin/reports', label: 'Reports', icon: 'reports', area: 'money' },
+    ],
+  },
+  {
+    title: 'Website',
+    links: [{ href: '/admin/content', label: 'Content', icon: 'content', area: 'content' }],
+  },
+  {
     title: 'Owner',
     links: [
+      { href: '/admin/staff', label: 'Staff', icon: 'staff', area: 'settings' },
+      { href: '/admin/settings', label: 'Settings', icon: 'settings', area: 'settings' },
       { href: '/admin/activity', label: 'Activity log', icon: 'activity', area: 'activity' },
       { href: '/admin/security', label: 'Sign-in security', icon: 'security', area: 'settings' },
       { href: '/admin/demo-data', label: 'Demo data', icon: 'demo', area: 'demo' },

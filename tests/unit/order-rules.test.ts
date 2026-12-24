@@ -58,6 +58,7 @@ describe('WhatsApp updates', () => {
     payment: 'COD',
     courier: 'TCS',
     tracking: '123',
+    refund: 'Rs 500',
     link: 'https://x.test',
   };
   it('fills every default template completely', () => {

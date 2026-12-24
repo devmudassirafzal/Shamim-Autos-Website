@@ -139,6 +139,12 @@ External services are limited to **Vercel, Neon, Cloudinary and Resend**. Rate l
 - Code that only matters after a tap (dialogs, sheets, viewers) goes in its own file, loaded with `next/dynamic` and `ssr: false` on first open. Plain choices use a native `<select>`; the radix Select is for cases a native one can't handle.
 - Catalogue links use `prefetch={false}`. Listing pages query the database, and prefetching every visible link floods it.
 - Unbuilt pages are served by `src/app/(store)/[...slug]` from the `PLANNED_PAGES` list. Build the real route, then remove its entry.
+- Settings live in the `Setting` table as typed groups in `src/server/settings.ts`: read with `getSetting(key)` (defaults fill gaps), write with `saveSetting(key, value, tx)` inside the admin action's transaction. Store details, SEO and analytics come from `getStoreInfo()` (`src/server/store-info.ts`); the main phone and WhatsApp stay in `src/config/site.ts`.
+- CMS content is read through `src/server/content.ts`. Public content pages are static with `revalidate`, and every admin content action calls `revalidatePath` for the pages it changes (`revalidatePath('/', 'layout')` for anything in the store layout), so edits show without a redeploy.
+- New public actions that create orders or bookings check `getStoreInfo().maintenance` and answer `MAINTENANCE_REFUSAL`.
+- Staff alerts go through `alertStaff(kind, notice, lines)` and `alertLowStock` (`src/server/staff-alerts.ts`): bell plus email, each kind switchable in Settings → Alerts. Call them inside `after()`.
+- Order lines copy the variant's cost into `unitCostPaisa` when the order is placed; reports use it, falling back to today's cost.
+- `TextField` registers its field last, so an `onChange` passed to it is ignored: react to changes with `useWatch` + an effect. The Tiptap editor (`RichTextEditor`) is only loaded with `ssr: false` and uses `immediatelyRender: true`; without it the editor stays blank.
 - Products and orders are soft-deleted: every query filters on `deletedAt`. Stock changes always write a `StockMovement`.
 - Tests that need a database (`orders-db.test.ts`, all of `tests/e2e`) place real orders: use a test database, never the live one. The browser tests stop unless `DATABASE_URL` points to this computer. Set `LOCAL_FILES_DIR=.local` to read emails and uploads as files.
 - Lighthouse on the owner's laptop: add `--throttling.cpuSlowdownMultiplier=1`. Its CPU scores about 250, so the default 4× slowdown gives misleading results.

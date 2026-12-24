@@ -10,7 +10,7 @@ const cashOnDelivery: PaymentProvider = {
   // The fee and the limit exist because of the courier, so they do not apply at the shop counter.
   description: ({ delivery }) =>
     delivery === 'PICKUP' ? 'Pay in cash when you collect it.' : 'Pay in cash when you get your order.',
-  isOffered: () => true,
+  isOffered: ({ enabled }) => enabled.COD,
   fee: ({ settings, delivery }) => (delivery === 'PICKUP' ? 0 : settings.codFeePaisa),
   problem: ({ amount, settings, delivery }) =>
     delivery === 'PICKUP' ? null : codProblem(amount + settings.codFeePaisa, settings.maxCodPaisa),
@@ -22,7 +22,8 @@ const manualTransfer = (method: PaymentMethod, description: string): PaymentProv
   method,
   label: PAYMENT_LABEL[method],
   description: () => description,
-  isOffered: ({ accounts }) => accounts.some((account) => account.method === method),
+  isOffered: ({ accounts, enabled }) =>
+    enabled[method] && accounts.some((account) => account.method === method),
   fee: () => 0,
   problem: () => null,
   start: async () => ({ next: 'order-page' }),

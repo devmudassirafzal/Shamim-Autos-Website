@@ -4,16 +4,17 @@ import { getAdmin } from '@/server/admin/session';
 import { storePublicImage } from '@/server/private-files';
 
 const MAX_BYTES = 5 * 1024 * 1024;
-const FOLDERS = new Set(['products', 'categories', 'brands']);
+const FOLDERS = new Set(['products', 'categories', 'brands', 'content']);
 
-/** Pictures for the catalogue, sent one at a time by the admin forms. The browser shrinks them first. */
+/** Pictures for the catalogue and the site's pages, sent one at a time by the admin forms. The browser shrinks them first. */
 export async function POST(request: Request) {
   const admin = await getAdmin();
-  if (!admin || !can(admin.role, 'catalogue'))
-    return NextResponse.json({ ok: false, message: 'Please sign in again.' }, { status: 401 });
   const form = await request.formData().catch(() => null);
-  const file = form?.get('file');
   const folder = String(form?.get('folder') ?? 'products');
+  // Pictures for pages and the blog belong to the Content area; the rest to the catalogue.
+  if (!admin || !can(admin.role, folder === 'content' ? 'content' : 'catalogue'))
+    return NextResponse.json({ ok: false, message: 'Please sign in again.' }, { status: 401 });
+  const file = form?.get('file');
   const width = Number(form?.get('width'));
   const height = Number(form?.get('height'));
   if (!(file instanceof File) || !FOLDERS.has(folder) || !(width > 0 && height > 0))

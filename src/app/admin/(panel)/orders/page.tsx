@@ -1,70 +1,107 @@
 import type { Metadata } from 'next';
-import { ListSearch } from '@/components/admin/ListSearch';
+import Link from 'next/link';
 import { Empty, FilterLinks, PageHeader, Panel, TableWrap, Tag, tableClasses } from '@/components/admin/ui';
+import { Button } from '@/components/ui/button';
+import { controlClasses } from '@/components/ui/field';
 import { Pagination } from '@/components/ui/pagination';
 import { formatDateTime } from '@/lib/admin-format';
-import { RANGE_LABEL, RANGES } from '@/lib/admin-ranges';
 import { formatPaisa } from '@/lib/money';
-import { STAGES, stageOf } from '@/lib/order-stages';
+import { stageOf } from '@/lib/order-stages';
 import { PAYMENT_LABEL, STATUS_LABEL } from '@/lib/order-status';
-import { hrefWith, listOrders } from '@/server/admin/lists';
+import { cn } from '@/lib/utils';
+import { hrefWith } from '@/server/admin/lists';
+import { listAdminOrders, ORDER_STATUSES, PAYMENT_METHODS } from '@/server/admin/orders';
 import { requireAdmin } from '@/server/admin/session';
 
 export const metadata: Metadata = { title: 'Orders' };
 
+const selectClasses = cn(controlClasses, 'h-11 px-3 type-small');
+
 export default async function OrdersPage({ searchParams }: PageProps<'/admin/orders'>) {
   await requireAdmin('orders', '/admin/orders');
   const params = await searchParams;
-  const { rows, total, page, pages } = await listOrders(params);
+  const { rows, total, page, pages, counts, all, cities } = await listAdminOrders(params);
   const value = (key: string) => (typeof params[key] === 'string' ? (params[key] as string) : undefined);
   const base = '/admin/orders';
+  const filtered = ['q', 'from', 'to', 'method', 'city', 'range', 'day', 'stage', 'payment'].some(value);
 
   return (
     <>
-      <PageHeader
-        title="Orders"
-        text={value('day') ? `Orders placed on ${value('day')}.` : 'Every order from the shop, newest first.'}
-      />
+      <PageHeader title="Orders" text="Every order from the shop, newest first." />
       <Panel>
-        <div className="grid gap-3">
-          <ListSearch
-            action={base}
-            label="Search orders"
-            placeholder="Order number, name or mobile"
-            value={value('q')}
-            keep={{ stage: value('stage'), range: value('range') }}
-          />
-          <FilterLinks
-            label="Stage"
-            items={[
-              {
-                href: hrefWith(base, params, { stage: undefined }),
-                label: 'All stages',
-                active: !value('stage'),
-              },
-              ...STAGES.map((stage) => ({
-                href: hrefWith(base, params, { stage: stage.key }),
-                label: stage.label,
-                active: value('stage') === stage.key,
-              })),
-            ]}
-          />
-          <FilterLinks
-            label="When"
-            items={[
-              {
-                href: hrefWith(base, params, { range: undefined, day: undefined }),
-                label: 'Any time',
-                active: !value('range') && !value('day'),
-              },
-              ...RANGES.map((range) => ({
-                href: hrefWith(base, params, { range, day: undefined }),
-                label: RANGE_LABEL[range],
-                active: value('range') === range,
-              })),
-            ]}
-          />
-        </div>
+        <FilterLinks
+          label="Status"
+          items={[
+            {
+              href: hrefWith(base, params, { status: undefined, stage: undefined }),
+              label: 'All',
+              active: !value('status') && !value('stage'),
+              count: all,
+            },
+            ...ORDER_STATUSES.map((status) => ({
+              href: hrefWith(base, params, { status, stage: undefined }),
+              label: STATUS_LABEL[status],
+              active: value('status') === status,
+              count: counts[status] ?? 0,
+            })),
+          ]}
+        />
+        <form
+          action={base}
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))_auto] lg:items-end"
+        >
+          {value('status') && <input type="hidden" name="status" value={value('status')} />}
+          <label className="grid gap-1 type-small">
+            <span className="text-muted">Search</span>
+            <input
+              type="search"
+              name="q"
+              defaultValue={value('q')}
+              placeholder="Order number, name or mobile"
+              className={selectClasses}
+            />
+          </label>
+          <label className="grid gap-1 type-small">
+            <span className="text-muted">From</span>
+            <input type="date" name="from" defaultValue={value('from')} className={selectClasses} />
+          </label>
+          <label className="grid gap-1 type-small">
+            <span className="text-muted">To</span>
+            <input type="date" name="to" defaultValue={value('to')} className={selectClasses} />
+          </label>
+          <label className="grid gap-1 type-small">
+            <span className="text-muted">Payment</span>
+            <select name="method" defaultValue={value('method') ?? ''} className={selectClasses}>
+              <option value="">Any way to pay</option>
+              {PAYMENT_METHODS.map((method) => (
+                <option key={method} value={method}>
+                  {PAYMENT_LABEL[method]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 type-small">
+            <span className="text-muted">City</span>
+            <select name="city" defaultValue={value('city') ?? ''} className={selectClasses}>
+              <option value="">Any city</option>
+              {cities.map((city) => (
+                <option key={city} value={city}>
+                  {city}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <Button type="submit" size="sm" className="h-11">
+              Filter
+            </Button>
+            {filtered && (
+              <Button asChild variant="ghost" size="sm" className="h-11">
+                <Link href={value('status') ? `${base}?status=${value('status')}` : base}>Clear</Link>
+              </Button>
+            )}
+          </div>
+        </form>
         <p className="text-muted type-small" role="status">
           {total} order{total === 1 ? '' : 's'}
         </p>
@@ -82,57 +119,62 @@ export default async function OrdersPage({ searchParams }: PageProps<'/admin/ord
                 </tr>
               </thead>
               <tbody>
-                {rows.map((order) => (
-                  <tr key={order.id} className={tableClasses.row}>
-                    <td>
-                      <span className="font-mono">{order.number}</span>
-                      <span className="block type-mono-label text-muted">
-                        {formatDateTime(order.createdAt)}
-                      </span>
-                    </td>
-                    <td>
-                      {order.contactName}
-                      <span className="block type-mono-label text-muted">{order.contactPhone}</span>
-                    </td>
-                    <td className="tabular-nums">
-                      {order._count.items}
-                      <span className="block type-mono-label text-muted">
-                        {order.deliveryMethod === 'PICKUP' ? 'Pickup' : 'Courier'}
-                      </span>
-                    </td>
-                    <td>
-                      {PAYMENT_LABEL[order.paymentMethod]}
-                      <span className="block">
-                        {order.paymentStatus === 'PROOF_SUBMITTED' ? (
-                          <Tag tone="warn">To check</Tag>
-                        ) : order.paymentStatus === 'PAID' ? (
-                          <Tag tone="good">Paid</Tag>
-                        ) : order.paymentStatus === 'REJECTED' ? (
-                          <Tag tone="bad">Rejected</Tag>
-                        ) : null}
-                      </span>
-                    </td>
-                    <td>
-                      <Tag
-                        tone={
-                          stageOf(order.status).key === 'closed'
-                            ? 'bad'
-                            : stageOf(order.status).key === 'delivered'
-                              ? 'good'
-                              : 'info'
-                        }
-                      >
-                        {STATUS_LABEL[order.status]}
-                      </Tag>
-                    </td>
-                    <td className="text-right tabular-nums">{formatPaisa(order.totalPaisa)}</td>
-                  </tr>
-                ))}
+                {rows.map((order) => {
+                  const stage = stageOf(order.status).key;
+                  return (
+                    <tr key={order.id} className={tableClasses.row}>
+                      <td>
+                        <Link
+                          href={`/admin/orders/${order.id}`}
+                          className="font-mono font-bold text-accent-ink hover:underline"
+                        >
+                          {order.number}
+                        </Link>
+                        <span className="block type-mono-label text-muted">
+                          {formatDateTime(order.createdAt)}
+                        </span>
+                      </td>
+                      <td>
+                        {order.contactName}
+                        <span className="block type-mono-label text-muted">
+                          {order.contactPhone}
+                          {order.city && ` · ${order.city}`}
+                        </span>
+                      </td>
+                      <td className="tabular-nums">
+                        {order._count.items}
+                        <span className="block type-mono-label text-muted">
+                          {order.deliveryMethod === 'PICKUP' ? 'Pickup' : 'Courier'}
+                        </span>
+                      </td>
+                      <td>
+                        {PAYMENT_LABEL[order.paymentMethod]}
+                        <span className="block">
+                          {order.paymentStatus === 'PROOF_SUBMITTED' ? (
+                            <Tag tone="warn">To check</Tag>
+                          ) : order.paymentStatus === 'PAID' ? (
+                            <Tag tone="good">Paid</Tag>
+                          ) : order.paymentStatus === 'REJECTED' ? (
+                            <Tag tone="bad">Rejected</Tag>
+                          ) : order.paymentStatus === 'REFUNDED' ? (
+                            <Tag>Refunded</Tag>
+                          ) : null}
+                        </span>
+                      </td>
+                      <td>
+                        <Tag tone={stage === 'closed' ? 'bad' : stage === 'delivered' ? 'good' : 'info'}>
+                          {STATUS_LABEL[order.status]}
+                        </Tag>
+                      </td>
+                      <td className="text-right tabular-nums">{formatPaisa(order.totalPaisa)}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>
         ) : (
-          <Empty title="No orders match" text="Try another stage or time, or clear the search." />
+          <Empty title="No orders match" text="Try another status or dates, or clear the filters." />
         )}
         {pages > 1 && (
           <Pagination

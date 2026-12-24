@@ -41,7 +41,7 @@ export function Panel({
   return (
     <section
       className={cn(
-        'grid min-w-0 content-start gap-4 rounded-card border border-line bg-surface p-4 sm:p-5',
+        'grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4 rounded-card border border-line bg-surface p-4 sm:p-5',
         className,
       )}
       {...props}
@@ -136,3 +136,12 @@ export function FilterLinks({
     </nav>
   );
 }
+
+/** A number with its label, for summaries that link nowhere. */
+export const Stat = ({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) => (
+  <div className="grid content-start gap-1 rounded-card border border-line bg-surface p-4">
+    <span className="type-mono-label text-muted">{label}</span>
+    <span className="type-h3 tabular-nums">{value}</span>
+    {note && <span className="text-muted type-small">{note}</span>}
+  </div>
+);

@@ -8,6 +8,8 @@ export type PaymentContext = {
   delivery: DeliveryMethod;
   settings: { maxCodPaisa: number | null; codFeePaisa: number };
   accounts: Pick<PaymentAccount, 'method' | 'title' | 'number' | 'bankName'>[];
+  /** Methods the shop has turned off in the admin are never offered. */
+  enabled: Record<PaymentMethod, boolean>;
 };
 
 export type PaymentStart =

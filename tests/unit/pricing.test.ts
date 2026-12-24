@@ -4,6 +4,7 @@ import {
   applyCoupon,
   codProblem,
   type CouponRule,
+  eligibleSubtotal,
   orderTotal,
   quoteShipping,
   type RateRule,
@@ -77,6 +78,33 @@ describe('coupons', () => {
   });
 });
 
+describe('coupons for some items', () => {
+  const lines = [
+    { productId: 'fog-lamp', categoryPath: ['fog-lamps', 'lighting', 'decoration'], total: rupees(9800) },
+    { productId: 'oil-filter', categoryPath: ['filters', 'spare-parts'], total: rupees(1250) },
+  ];
+
+  it('counts items in a chosen category or any category below it', () => {
+    expect(eligibleSubtotal(coupon({ categoryIds: ['lighting'] }), lines)).toBe(rupees(9800));
+    expect(eligibleSubtotal(coupon({ productIds: ['oil-filter'] }), lines)).toBe(rupees(1250));
+    expect(eligibleSubtotal(coupon({ categoryIds: ['lighting'], productIds: ['oil-filter'] }), lines)).toBe(
+      rupees(11_050),
+    );
+    expect(eligibleSubtotal(coupon(), lines)).toBe(rupees(11_050));
+  });
+  it('discounts only those items, while the minimum order counts the whole cart', () => {
+    const lighting = coupon({ value: 15, categoryIds: ['lighting'], minOrderPaisa: rupees(10_000) });
+    expect(discount(lighting, rupees(11_050), { eligible: rupees(9800) })).toBe(rupees(1470));
+    const fixed = coupon({ type: 'FIXED', value: rupees(2000), productIds: ['oil-filter'] });
+    expect(discount(fixed, rupees(11_050), { eligible: rupees(1250) })).toBe(rupees(1250));
+  });
+  it('says so when nothing in the cart is covered', () => {
+    expect(discount(coupon({ categoryIds: ['lighting'] }), rupees(1250), { eligible: 0 })).toContain(
+      "doesn't apply",
+    );
+  });
+});
+
 const rate = (changes: Partial<RateRule> = {}): RateRule => ({
   id: 'standard',
   maxWeightGrams: 2000,
@@ -115,6 +143,17 @@ describe('shipping', () => {
     const light = rate({ id: 'light', maxWeightGrams: 1000, pricePaisa: rupees(150), extraKgPaisa: 0 });
     expect(quoteShipping([rate(), light], { ...parcel, weightGrams: 900 })?.rateId).toBe('light');
     expect(quoteShipping([rate(), light], parcel)?.rateId).toBe('standard');
+  });
+  it('offers value-band rates only from their order value', () => {
+    const big = rate({
+      id: 'big',
+      minOrderPaisa: rupees(5000),
+      pricePaisa: rupees(100),
+      freeAbovePaisa: null,
+    });
+    expect(quoteShipping([rate(), big], parcel)?.rateId).toBe('standard');
+    expect(quoteShipping([rate(), big], { ...parcel, goodsValue: rupees(5000) })?.rateId).toBe('big');
+    expect(quoteShipping([big], parcel)).toBeNull();
   });
   it('has no price when nothing takes the parcel', () => {
     expect(quoteShipping([], parcel)).toBeNull();

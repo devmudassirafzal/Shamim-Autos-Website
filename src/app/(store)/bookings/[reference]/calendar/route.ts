@@ -1,3 +1,4 @@
+import { getStoreInfo } from '@/server/store-info';
 import { site } from '@/config/site';
 import { buildIcs } from '@/lib/ics';
 import { bookingChoice } from '@/server/booking-notify';
@@ -30,7 +31,7 @@ export async function GET(request: Request, { params }: Context) {
     ]
       .filter(Boolean)
       .join('\n'),
-    location: site.address ?? site.name,
+    location: (await getStoreInfo()).address ?? site.name,
     url: bookingLink(booking),
     sequence: Math.floor(booking.updatedAt.getTime() / 1000) % 2_147_483_647,
     cancelled: booking.status === 'CANCELLED',

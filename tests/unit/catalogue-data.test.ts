@@ -30,6 +30,15 @@ const BUILT_PAGES = new Set([
   '/services/oil-change',
   '/services/turning',
   '/services/decoration',
+  '/lookbook',
+  '/about',
+  '/faq',
+  '/blog',
+  '/policies/delivery',
+  '/policies/returns',
+  '/policies/warranty',
+  '/policies/privacy',
+  '/policies/terms',
   '/account',
 ]);
 const hasPage = (href: string) =>

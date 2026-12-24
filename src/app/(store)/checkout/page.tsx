@@ -3,18 +3,16 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CheckoutView } from '@/components/checkout/CheckoutView';
 import { db } from '@/server/db';
+import { paymentAccounts } from '@/server/order-view';
+import { getStoreInfo } from '@/server/store-info';
 import { getAccount } from '@/server/session';
 
 export const metadata: Metadata = { title: 'Checkout', robots: { index: false } };
 
 export default async function CheckoutPage() {
   const account = await getAccount();
-  const [accounts, addresses] = await Promise.all([
-    db().paymentAccount.findMany({
-      where: { isActive: true },
-      orderBy: { sortOrder: 'asc' },
-      select: { method: true, title: true, number: true, bankName: true },
-    }),
+  const [accounts, addresses, store] = await Promise.all([
+    paymentAccounts(),
     account
       ? db().address.findMany({
           where: { customerId: account.customerId },
@@ -31,6 +29,7 @@ export default async function CheckoutPage() {
           },
         })
       : [],
+    getStoreInfo(),
   ]);
 
   return (
@@ -57,6 +56,7 @@ export default async function CheckoutPage() {
       </header>
       <CheckoutView
         accounts={accounts}
+        pickupAddress={store.address}
         addresses={addresses}
         account={account && { name: account.name, phone: account.phone ?? '', email: account.email ?? '' }}
       />
